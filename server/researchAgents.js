@@ -5,6 +5,7 @@ import { fallbackSearchPlan, searchTerms } from './searchQuery.js';
 export function createResearchAgents({
   infer,
   browserInfer = infer,
+  directSearch,
   freeOnly,
   compatibleConfigured,
   clean,
@@ -54,13 +55,6 @@ export function createResearchAgents({
       });
   }
 
-  function validExternalQuery(proposed, fallback) {
-    if (typeof proposed !== 'string' || !searchTerms(proposed).length) {
-      return fallback;
-    }
-    return clean(proposed, 180);
-  }
-
   async function planSearch(key, question, selection, paperHint, history, onInferenceTiming) {
     const fallback = fallbackSearchPlan(question, selection, history);
     // Generic UI questions already have a reliable topic: the selected passage.
@@ -84,7 +78,7 @@ export function createResearchAgents({
           {
             role: 'system',
             content:
-              'Plan evidence retrieval for a research paper question. Return ONLY JSON with paperQueries (2 to 4 short search queries using likely scientific terminology and synonyms) and externalQuery (a concise scientific web query of at most 8 words, including the research field or model name). Preserve names from the user question. Expand everyday descriptions into the appropriate metrics, experimental results, equations, and table terminology; search both the definition and measured results. When the question refers to this topic, this passage, or an unnamed method, use the selected text as the primary search topic. Never search generic question wording such as know, topic, beyond, or passage. For follow-ups resolve the topic from earlier user questions. Do not answer the question, invent values, or copy an old assistant answer.',
+              'Plan retrieval inside the current research document. Return only JSON with paperQueries (2 to 4 short queries using relevant terminology and synonyms). Preserve named entities from the question. Resolve references to earlier questions or the selection when relevant. Do not answer the question.',
           },
           {
             role: 'user',
@@ -106,33 +100,45 @@ export function createResearchAgents({
       );
       const parsed = JSON.parse(result.slice(result.indexOf('{'), result.lastIndexOf('}') + 1));
       return {
-        paperQueries: getPaperQueries(),
-        externalQuery: validExternalQuery(parsed.externalQuery, fallback.externalQuery),
+        paperQueries: [
+          ...new Set([...getPaperQueries().filter(Boolean), ...fallback.paperQueries]),
+        ],
+        externalQuery: fallback.externalQuery,
       };
     } catch {
       return fallback;
     }
   }
 
-  async function browserResearch(key, question, selection, query, onInferenceTiming) {
+  async function browserResearch(key, query, onInferenceTiming, signal) {
     if (!query?.trim()) {
       return { report: '', sources: [] };
+    }
+    signal?.throwIfAborted();
+    let directReport = '';
+    if (directSearch) {
+      try {
+        const sources = await directSearch(query, onInferenceTiming, signal);
+        if (sources?.length) {
+          return { report: '', sources };
+        }
+        if (sources) {
+          directReport = 'Exa returned no usable source excerpts.';
+        }
+      } catch {
+        signal?.throwIfAborted();
+        directReport = 'Direct Exa search failed.';
+      }
     }
     if (!key) {
       return {
         report:
-          'Broad web search was unavailable because no Groq key is configured. Only the separately supplied academic and concept sources were searched.',
+          directReport ||
+          'Broad web search was unavailable because no Exa or Groq key is configured.',
         sources: [],
       };
     }
     try {
-      const getReport = () => {
-        if (urls.length) {
-          return clean(report, 4200);
-        }
-        return '';
-      };
-
       const report = await browserInfer(
         key,
         [
@@ -143,7 +149,7 @@ export function createResearchAgents({
           },
           {
             role: 'user',
-            content: `Question: ${question}\nSelected passage: ${selection}\nSearch focus: ${query}`,
+            content: query,
           },
         ],
         {
@@ -155,70 +161,40 @@ export function createResearchAgents({
             tool_choice: 'required',
             reasoning_effort: 'low',
           },
+          signal,
           timingStage: 'Browser research',
           onTiming: onInferenceTiming,
         },
       );
-      const urls = [
-        ...new Set(
-          [...report.matchAll(/https?:\/\/[^\s)<>\]【】]+/g)].map((match) =>
-            match[0].replace(/[.,;]+$/, ''),
-          ),
-        ),
-      ].slice(0, 5);
-      return {
-        report: getReport(),
-        sources: urls.map((url) => ({
-          title: new URL(url).hostname,
-          url,
+      const sources = new Map();
+      for (const match of report.matchAll(/https?:\/\/[^\s)<>\]【】]+/g)) {
+        const url = URL.parse(match[0].replace(/[.,;]+$/, ''));
+        if (!url || url.username || url.password) {
+          continue;
+        }
+        sources.set(url.href, {
+          title: url.hostname,
+          url: url.href,
           excerpt: 'Found by web research; inspect the linked source for details.',
           kind: 'Web',
-        })),
+        });
+        if (sources.size >= 5) {
+          break;
+        }
+      }
+      return {
+        report: sources.size
+          ? clean(report, 4200)
+          : 'Groq web search returned no usable source URLs.',
+        sources: [...sources.values()],
       };
     } catch {
+      signal?.throwIfAborted();
       return {
         report:
           'Broad web search failed. Do not imply that the wider web was successfully searched; use only the separately supplied source evidence.',
         sources: [],
       };
-    }
-  }
-
-  async function originalLladaSource(question, selection) {
-    if (!/llada/i.test(`${question} ${selection}`)) {
-      return [];
-    }
-    try {
-      const response = await fetch('https://export.arxiv.org/api/query?id_list=2502.09992', {
-        signal: AbortSignal.timeout(7000),
-      });
-      if (!response.ok) {
-        return [];
-      }
-      const xml = await response.text();
-      const entry = xml.match(/<entry>([\s\S]*?)<\/entry>/)?.[1] || '';
-      const title = entry
-        .match(/<title>([\s\S]*?)<\/title>/)?.[1]
-        ?.replace(/\s+/g, ' ')
-        .trim();
-      const summary = entry
-        .match(/<summary>([\s\S]*?)<\/summary>/)?.[1]
-        ?.replace(/\s+/g, ' ')
-        .trim();
-      if (title && summary) {
-        return [
-          {
-            title,
-            url: 'https://arxiv.org/abs/2502.09992',
-            excerpt: summary.slice(0, 1200),
-            kind: 'Paper',
-          },
-        ];
-      } else {
-        return [];
-      }
-    } catch {
-      return [];
     }
   }
 
@@ -228,7 +204,6 @@ export function createResearchAgents({
     route,
     planSearch,
     browserResearch,
-    primaryResearch: originalLladaSource,
     validateAnswer,
     systemPrompt: `${ANSWER_SYSTEM_PROMPT} If the provided context labels papers P1, P2, etc., cite claims with the exact label and page as [P1 p. N]. Do not use [Paper p. N] for project-wide questions. Ground each comparison in excerpts from the corresponding papers and say when a paper lacks relevant evidence.`,
   };

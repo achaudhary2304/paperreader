@@ -275,6 +275,7 @@ export default function ProviderSettings({
         ...current,
         OPENROUTER_API_KEY: '',
         GROQ_API_KEY: '',
+        EXA_API_KEY: '',
         LLM_API_KEY: '',
       }));
       setClear([]);
@@ -317,6 +318,12 @@ export default function ProviderSettings({
         <SettingsPanel id="providers" tab={tab}>
           {field('OPENROUTER_API_KEY', 'OPENROUTER KEY · FREE MODELS', 'sk-or-v1-…', true)}
           {field('GROQ_API_KEY', 'GROQ KEY', 'gsk_…', true)}
+          {field(
+            'EXA_API_KEY',
+            'EXA KEY · OPTIONAL WEB SEARCH',
+            'Leave blank to use Groq search',
+            true,
+          )}
           <details className="custom-provider-fields">
             <summary>Other OpenAI-compatible API or local model</summary>
             {field('LLM_BASE_URL', 'BASE URL', 'https://api.example.com/v1')}

@@ -25,10 +25,12 @@ test('desktop keys persist locally without exposing plaintext or returning secre
     const result = await settings.save({
       GROQ_API_KEY: 'example-groq-secret',
       OPENROUTER_API_KEY: 'example-router-secret',
+      EXA_API_KEY: 'example-exa-secret',
       LLM_MODEL: 'model-a',
     });
     assert.equal(result.GROQ_API_KEY, true);
     assert.equal(result.OPENROUTER_API_KEY, true);
+    assert.equal(result.EXA_API_KEY, true);
     assert.equal(result.LLM_MODEL, 'model-a');
     assert.ok(
       !readFileSync(join(dir, 'provider-settings.txt'), 'utf8').includes('example-groq-secret'),
@@ -37,13 +39,17 @@ test('desktop keys persist locally without exposing plaintext or returning secre
       !readFileSync(join(dir, 'provider-secrets.bin'), 'utf8').includes('example-groq-secret'),
     );
     const reloaded = createProviderSettings(dir, keyring);
-    assert.equal((await reloaded.load()).GROQ_API_KEY, true);
+    const reloadedStatus = await reloaded.load();
+    assert.equal(reloadedStatus.GROQ_API_KEY, true);
+    assert.equal(reloadedStatus.EXA_API_KEY, true);
+    assert.equal(process.env.EXA_API_KEY, 'example-exa-secret');
     assert.equal(process.env.GROQ_API_KEY, 'example-groq-secret');
     assert.equal((await reloaded.save({ clear: ['GROQ_API_KEY'] })).GROQ_API_KEY, false);
   } finally {
     rmSync(dir, { recursive: true, force: true });
     delete process.env.GROQ_API_KEY;
     delete process.env.OPENROUTER_API_KEY;
+    delete process.env.EXA_API_KEY;
     delete process.env.LLM_MODEL;
   }
 });

@@ -9,7 +9,7 @@ import {
 import { join } from 'node:path';
 import { parse } from 'dotenv';
 
-const KEYS = ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'LLM_API_KEY'];
+const KEYS = ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'EXA_API_KEY', 'LLM_API_KEY'];
 const OPTIONS = ['LLM_BASE_URL', 'LLM_MODEL', 'LLM_VISION_MODEL', 'LLM_PROVIDER_NAME'];
 const FIELDS = [...KEYS, ...OPTIONS];
 const empty = () => Object.fromEntries(FIELDS.map((field) => [field, '']));

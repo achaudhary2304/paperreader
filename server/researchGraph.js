@@ -1,3 +1,4 @@
+import { fallbackSearchPlan, webSearchQuery } from './searchQuery.js';
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph';
 import {
   paperReference,
@@ -50,7 +51,6 @@ export function createResearchGraph({
   conceptResearch,
   literatureResearch,
   browserResearch,
-  primaryResearch,
   infer,
   validateAnswer,
   callTool,
@@ -67,48 +67,37 @@ export function createResearchGraph({
           externalResearch: Promise.resolve({
             literatureSources: [],
             webResearch: { sources: [], report: '' },
-            primarySources: [],
             elapsedMs: 0,
           }),
         };
       }
       const plan = route(input.mode, input.question || input.selection);
-      const searchPlan = await planSearch(
-        input.key,
-        input.question,
-        input.selection,
-        input.allPages
-          .find((p) => p.page === input.page && (!input.papers || p.docId === input.docId))
-          ?.text.slice(0, 1000) || '',
-        input.history,
-        input.onInferenceTiming,
-      );
-      const numerical = /percent|proportion|fraction|how much|share|ratio|breakdown/i.test(
-        input.question,
-      );
-      let researchQuery;
-      if (numerical && input.title) {
-        researchQuery = `${input.title} ${searchPlan.paperQueries[0]}`.slice(0, 180);
-      } else {
-        researchQuery = searchPlan.externalQuery;
-      }
+      const fallback = fallbackSearchPlan(input.question, input.selection, input.history);
+      const researchQuery = fallback.externalQuery;
+      const webQuery = webSearchQuery(input.question, input.selection, input.history);
       const externalResearchStarted = performance.now();
       const externalResearch = Promise.all([
         literatureResearch(researchQuery).catch(() => []),
-        browserResearch(
+        browserResearch(input.key, webQuery, input.onInferenceTiming, input.signal),
+      ]).then(([literatureSources, webResearch]) => ({
+        literatureSources,
+        webResearch,
+        elapsedMs: Math.round(performance.now() - externalResearchStarted),
+      }));
+      // External search does not wait for optional query expansion inside the document.
+      let searchPlan = fallback;
+      if (input.mode !== 'search') {
+        searchPlan = await planSearch(
           input.key,
           input.question,
           input.selection,
-          researchQuery,
+          input.allPages
+            .find((p) => p.page === input.page && (!input.papers || p.docId === input.docId))
+            ?.text.slice(0, 1000) || '',
+          input.history,
           input.onInferenceTiming,
-        ),
-        primaryResearch(input.question, input.selection),
-      ]).then(([literatureSources, webResearch, primarySources]) => ({
-        literatureSources,
-        webResearch,
-        primarySources,
-        elapsedMs: Math.round(performance.now() - externalResearchStarted),
-      }));
+        );
+      }
       const retrievalPlan = { ...plan, paperQueries: searchPlan.paperQueries };
       if (researchQuery) {
         retrievalPlan.searchQuery = researchQuery;
@@ -227,16 +216,20 @@ export function createResearchGraph({
 
   async function collectResearch({ conceptSources, externalResearch }) {
     return timed('Literature result wait', async () => {
-      const { literatureSources, webResearch, primarySources, elapsedMs } = await externalResearch;
-      const sources = [
-        ...primarySources,
+      const { literatureSources, webResearch, elapsedMs } = await externalResearch;
+      const byUrl = new Map();
+      for (const source of [
+        ...webResearch.sources,
         ...literatureSources,
         ...(conceptSources || []),
-        ...webResearch.sources,
-      ];
+      ]) {
+        if (!byUrl.has(source.url)) {
+          byUrl.set(source.url, source);
+        }
+      }
       return {
         webResearch,
-        sources,
+        sources: [...byUrl.values()],
         timings: { 'External research elapsed (overlapped)': elapsedMs },
       };
     });

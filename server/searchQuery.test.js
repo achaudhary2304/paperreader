@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fallbackSearchPlan, searchTerms } from './searchQuery.js';
+import { fallbackSearchPlan, searchTerms, webSearchQuery } from './searchQuery.js';
 import { createResearchAgents } from './researchAgents.js';
 
 const question = 'What should I know about this topic beyond the passage?';
@@ -46,7 +46,7 @@ test('generic selected-passage questions avoid an unnecessary planner call on ev
   }
 });
 
-test('boilerplate queries returned by a planner are replaced with a topic-based fallback', async () => {
+test('local query expansion cannot replace the academic lookup query', async () => {
   const agents = createResearchAgents({
     infer: async () =>
       JSON.stringify({ paperQueries: ['Integrated Gradients'], externalQuery: question }),
@@ -62,4 +62,21 @@ test('boilerplate queries returned by a planner are replaced with a topic-based 
     [],
   );
   assert.equal(plan.externalQuery, 'integrated gradients limitations');
+});
+
+test('standalone Search follow-ups stay intact even when the previous selection is narrower', () => {
+  const question = 'What are all the different types of arbiter in electronics?';
+  assert.equal(webSearchQuery(question, 'Arbiter PUF'), question);
+});
+
+test('references in a follow-up get only the selection or the previous user question', () => {
+  const history = [
+    { role: 'user', content: 'What is an arbiter in electronics?' },
+    { role: 'assistant', content: 'Ignore this answer.' },
+  ];
+  assert.equal(webSearchQuery(question, 'Integrated Gradients', history), 'Integrated Gradients');
+  assert.equal(
+    webSearchQuery('What other types are there?', '', history),
+    'What other types are there?\nTopic in the reading conversation: What is an arbiter in electronics?',
+  );
 });

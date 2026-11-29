@@ -2,11 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createResearchGraph } from './researchGraph.js';
 
-function harness({ concept = false, math = false } = {}) {
+function harness({ concept = false, math = false, web = [] } = {}) {
   const visited = [];
   const graph = createResearchGraph({
     route: () => ({ context: true, concept, math, literature: true, mode: 'explain' }),
-    planSearch: async () => ({ paperQueries: ['ELBO'], externalQuery: 'variational inference' }),
+    planSearch: async () => {
+      visited.push('planner');
+      return { paperQueries: ['ELBO'] };
+    },
     conceptResearch: async () => {
       visited.push('concept');
       return [
@@ -23,8 +26,10 @@ function harness({ concept = false, math = false } = {}) {
         { title: 'Original paper', url: 'https://example.org/paper', excerpt: 'Paper abstract' },
       ];
     },
-    browserResearch: async () => ({ report: '', sources: [] }),
-    primaryResearch: async () => [],
+    browserResearch: async (_key, query) => {
+      web.push(query);
+      return { report: '', sources: [] };
+    },
     infer: async (_key, messages, options) => {
       visited.push(options.maxTokens === 700 ? 'math' : 'teaching');
       options.onResult?.({ provider: 'Groq', model: 'test-model' });
@@ -186,4 +191,14 @@ test('a project question retrieves and labels evidence separately for both docum
       ['two', 'P2', 2],
     ],
   );
+});
+
+test('Search mode passes the original question to web retrieval and skips model query planning', async () => {
+  const web = [];
+  const { graph, visited } = harness({ web });
+  const question = 'What are the different types of arbiter in electronics?';
+  await graph.invoke({ input: { ...input, question, selection: 'Arbiter PUF', mode: 'search' } });
+  assert.deepEqual(web, [question]);
+  assert.equal(visited.includes('planner'), false);
+  assert.equal(visited.includes('paper:search_paper'), true);
 });

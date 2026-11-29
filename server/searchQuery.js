@@ -14,6 +14,12 @@ const INTENT_WORDS = new Set([
   'comparison',
   'example',
   'examples',
+  'types',
+  'kinds',
+  'different',
+  'diff',
+  'other',
+  'all',
 ]);
 
 export function searchTerms(value) {
@@ -45,4 +51,29 @@ export function fallbackSearchPlan(question, selection = '', history = []) {
     paperQueries: [question, selection, ...previous].filter(Boolean),
     externalQuery: [...new Set(externalTerms)].slice(0, 12).join(' ').slice(0, 180),
   };
+}
+
+// Keep standalone questions intact. Add only enough context to resolve a reference.
+export function webSearchQuery(question, selection = '', history = []) {
+  const query = String(question || '')
+    .trim()
+    .slice(0, 1000);
+  const selected = String(selection || '')
+    .trim()
+    .slice(0, 220);
+  const previous = history.findLast((message) => message.role === 'user');
+  const terms = searchTerms(query);
+  if (!terms.length) {
+    return selected || previous?.content?.trim().slice(0, 220) || query;
+  }
+  const refersBack = /\b(this|that|it|its|these|those|other|previous)\b/i.test(query);
+  const topicTerms = terms.filter((term) => !INTENT_WORDS.has(term));
+  if (!refersBack && topicTerms.length) {
+    return query;
+  }
+  const context = selected || previous?.content?.trim().slice(0, 220);
+  if (!context) {
+    return query;
+  }
+  return `${query}\nTopic in the reading conversation: ${context}`;
 }

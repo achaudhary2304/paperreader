@@ -14,6 +14,7 @@ import { createOpenRouterClient, smallestFreeTextModel } from './openrouter.js';
 import { createCompatibleClient } from './compatible.js';
 import { completeWithFallback } from './inference.js';
 import { answerEvidence } from './evidence.js';
+import { searchExa } from './exaSearch.js';
 
 const requestContext = new AsyncLocalStorage();
 const app = express();
@@ -120,8 +121,36 @@ async function browserInfer(key, messages, options) {
   }
 }
 
+async function directSearch(query, onTiming, signal) {
+  const key = process.env.EXA_API_KEY;
+  if (!key) {
+    return null;
+  }
+  const started = performance.now();
+  let outcome = 'error';
+  try {
+    const sources = await searchExa(key, query, { signal });
+    outcome = 'ok';
+    return sources;
+  } finally {
+    onTiming?.({
+      stage: 'Web search',
+      provider: 'Exa',
+      ms: Math.round(performance.now() - started),
+      outcome,
+    });
+  }
+}
+
 const researchGraph = createResearchGraph({
-  ...createResearchAgents({ infer, browserInfer, freeOnly, compatibleConfigured, clean }),
+  ...createResearchAgents({
+    infer,
+    browserInfer,
+    directSearch,
+    freeOnly,
+    compatibleConfigured,
+    clean,
+  }),
   conceptResearch: (query) => callLocalTool('research', 'search_concept', { query }),
   literatureResearch: (query) => callLocalTool('research', 'search_academic', { query }),
   infer,
