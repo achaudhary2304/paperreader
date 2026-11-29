@@ -863,7 +863,7 @@ textarea:focus-visible {
   width: 13px;
 }
 .composer-wrap {
-  padding: 12px 18px 10px;
+  padding: 12px 16px 8px;
   flex: none;
   border-top: 1px solid #f0f0ef;
   background: #fff;
@@ -871,17 +871,23 @@ textarea:focus-visible {
 .composer {
   border: 1px solid #e3dfeb;
   border-radius: 10px;
-  box-shadow: 0 3px 12px #23173c0b;
-  padding: 9px 10px 8px;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
   position: relative;
 }
 .composer:focus-within {
-  border-color: #ab98e5;
-  box-shadow: 0 0 0 3px #eee9ff;
+  border-color: var(--theme-accent, #ab98e5);
 }
 .composer-top {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.composer-top > button {
+  min-height: 32px;
+  padding: 4px 8px;
 }
 .mode-select {
   border: 0;
@@ -905,14 +911,15 @@ textarea:focus-visible {
   color: #8f80b6;
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  margin-inline-start: auto;
   font-size: 10px;
 }
 .mode-menu {
   position: absolute;
   bottom: 100%;
   left: 8px;
-  width: 250px;
+  width: min(250px, calc(100% - 16px));
   background: white;
   border: 1px solid #e7e1f1;
   border-radius: 9px;
@@ -953,11 +960,11 @@ textarea:focus-visible {
   border: 0;
   outline: 0;
   background: transparent;
-  padding: 11px 3px 4px;
+  padding: 0 8px;
   font-size: 11px;
   line-height: 1.4;
   color: #33313b;
-  min-height: 48px;
+  min-height: 52px;
 }
 .composer textarea::placeholder {
   color: #a9a7b0;
@@ -967,17 +974,27 @@ textarea:focus-visible {
   justify-content: space-between;
   align-items: center;
 }
-.composer-bottom span {
-  font-size: 9px;
-  color: #b0adb8;
+.composer-context {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 4px 16px 0;
+  color: var(--theme-muted, #68646f);
+  font-size: 13px;
+  line-height: 1.4;
+}
+.composer-context-label {
+  overflow-wrap: anywhere;
 }
 .send-button {
   border: 0;
   background: #7254d5;
   color: white;
   border-radius: 7px;
-  width: 27px;
-  height: 27px;
+  width: 36px;
+  height: 36px;
   display: grid;
   place-items: center;
 }
@@ -1965,6 +1982,10 @@ textarea:focus-visible {
   display: grid;
   place-items: center;
 }
+.composer-images {
+  margin: 0;
+  padding-inline: 8px;
+}
 .message-images img {
   width: 80px;
   height: 80px;
@@ -1972,11 +1993,11 @@ textarea:focus-visible {
 .image-actions {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
 }
 .image-actions button {
-  width: 26px;
-  height: 26px;
+  width: 36px;
+  height: 36px;
   border: 0;
   border-radius: 6px;
   background: transparent;
@@ -1984,9 +2005,10 @@ textarea:focus-visible {
   display: grid;
   place-items: center;
 }
-.image-actions button:hover {
-  background: #f1edfa;
-  color: #7254d5;
+.image-actions button:hover:not(:disabled),
+.mode-select:hover,
+.new-thread-link:hover {
+  background: var(--theme-soft, #f1edfa);
 }
 .attachment-error {
   font-size: 11px;
@@ -2383,6 +2405,7 @@ textarea:focus-visible {
     display: none;
   }
   .companion-panel:not(.closed) {
+    position: absolute;
     width: min(var(--companion-width, 420px), 100vw);
     flex-basis: min(var(--companion-width, 420px), 100vw);
   }
@@ -2817,16 +2840,22 @@ textarea:focus-visible {
     monospace;
 }
 .project-scope {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 7px;
-  padding: 8px 11px;
-  color: #685696;
-  font-size: 11px;
-  font-weight: 600;
+  min-width: 0;
+  min-height: 28px;
+  gap: 8px;
+  cursor: pointer;
+}
+.project-scope span {
+  overflow-wrap: anywhere;
 }
 .project-scope input {
-  accent-color: #7054ce;
+  flex: none;
+  margin: 0;
+  width: 14px;
+  height: 14px;
+  accent-color: var(--theme-accent, #7054ce);
 }
 .evidence-list {
   display: flex;

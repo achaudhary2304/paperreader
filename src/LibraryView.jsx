@@ -1,11 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Globe, Plus, Search, Settings2 } from 'lucide-react';
+import { FileText, Globe, Plus, Search, Settings2, X } from 'lucide-react';
 import { filterLibrary } from './articleFormat.js';
 import { findLibraryPassages } from './librarySearch.js';
 
 const readingStatuses = { unread: 'Unread', reading: 'Reading', finished: 'Finished' };
 
-export default function LibraryView({ documents, projects, loadPages, onOpen, onPassage, onAdd }) {
+export default function LibraryView({
+  documents,
+  projects,
+  loadPages,
+  onOpen,
+  onPassage,
+  onAdd,
+  onClose,
+}) {
   const [projectId, setProjectId] = useState('');
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState('all');
@@ -77,9 +85,19 @@ export default function LibraryView({ documents, projects, loadPages, onOpen, on
       <div className="library-workspace-content">
         <header className="library-workspace-header">
           <h1 id="library-view-title">Library</h1>
-          <button className="primary-action" onClick={onAdd}>
-            <Plus size={17} /> Add reading
-          </button>
+          <div className="library-workspace-actions">
+            <button className="primary-action" onClick={onAdd}>
+              <Plus size={17} /> Add reading
+            </button>
+            <button
+              className="icon-button"
+              aria-label="Close library"
+              title="Close library"
+              onClick={onClose}
+            >
+              <X size={17} />
+            </button>
+          </div>
         </header>
         <form className="library-workspace-filters" onSubmit={searchContents}>
           <label className="library-search">

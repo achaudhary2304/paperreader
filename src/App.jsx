@@ -391,7 +391,7 @@ export default function App() {
   };
 
   const getSidebarOpenClassName = () => {
-    if (sidebarOpen) {
+    if (sidebarOpen && hasActiveDoc) {
       return '';
     }
     return 'closed';
@@ -612,7 +612,7 @@ export default function App() {
   const [noteSaving, setNoteSaving] = useState({});
   const [noteErrors, setNoteErrors] = useState({});
   // Active document and reading position
-  const [docId, setDocId] = useState(() => localStorage.getItem('paperlens:active') || SAMPLE.id);
+  const [docId, setDocId] = useState(() => localStorage.getItem('paperlens:active') ?? SAMPLE.id);
   const [openTabs, setOpenTabs] = useState(() => {
     const getDocId = () => {
       if (docId) {
@@ -895,7 +895,7 @@ export default function App() {
     window.paperlensDesktop?.showWebpage &&
     articleView === 'original',
   );
-  const browsingLibrary = !hasActiveDoc || (libraryViewOpen && !zenMode);
+  const browsingLibrary = libraryViewOpen && !zenMode;
   let visibleTree = leftOpen;
   if (browsingLibrary) {
     visibleTree = browseTreeOpen;
@@ -1760,6 +1760,9 @@ export default function App() {
 
   const closeTab = (id) => {
     const remaining = openTabs.filter((tab) => tab !== id);
+    if (!remaining.length) {
+      setLibraryViewOpen(false);
+    }
     if (docId === id) {
       if (remaining.length) {
         openPaper(remaining[Math.min(openTabs.indexOf(id), remaining.length - 1)]);
@@ -1778,6 +1781,7 @@ export default function App() {
   };
 
   const closeAllTabs = () => {
+    setLibraryViewOpen(false);
     readingState.current[docId] = {
       ...readingState.current[docId],
       page,
@@ -4057,7 +4061,7 @@ export default function App() {
           }}
           style={{ '--overlay-panel-width': `${fittedLibraryWidth}px` }}
         />
-        {!browsingLibrary && (
+        {hasActiveDoc && !browsingLibrary && (
           <PanelHandle
             edge="right"
             open={sidebarOpen}
@@ -4429,7 +4433,30 @@ export default function App() {
                 </button>
               </div>
             )}
-            <div className="paper-surface">{renderDocumentContent()}</div>
+            {hasActiveDoc && <div className="paper-surface">{renderDocumentContent()}</div>}
+            {!hasActiveDoc && (
+              <div className="empty-reader">
+                <div className="empty-reader-mark">
+                  <BookOpenText size={29} />
+                </div>
+                <h2>Open a document</h2>
+                <p>Choose a document from your library or add a PDF or webpage.</p>
+                <div>
+                  <button className="primary-action" onClick={() => setLibraryViewOpen(true)}>
+                    <LibraryBig size={16} /> Open library
+                  </button>
+                  <button
+                    className="empty-reader-add"
+                    onClick={() => {
+                      setImportError('');
+                      setAddPaperOpen(true);
+                    }}
+                  >
+                    <Plus size={16} /> Add reading
+                  </button>
+                </div>
+              </div>
+            )}
             {regionDrag && (
               <div
                 className="region-drag-box"
@@ -4455,6 +4482,7 @@ export default function App() {
               loadPages={(id) => pageContextFor(id, { keepInMemory: false })}
               onOpen={openPaper}
               onPassage={jumpToEvidence}
+              onClose={() => setLibraryViewOpen(false)}
               onAdd={() => {
                 setImportError('');
                 setAddPaperOpen(true);
@@ -4579,7 +4607,11 @@ export default function App() {
         <div className="composer-wrap">
           <div className="composer">
             <div className="composer-top">
-              <button className="mode-select" onClick={() => setMenuOpen((o) => !o)}>
+              <button
+                className="mode-select"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((o) => !o)}
+              >
                 <span className={MODES[activeThread?.mode || mode]?.color}>
                   {React.createElement(MODES[activeThread?.mode || mode]?.icon || Sparkles, {
                     size: 14,
@@ -4660,31 +4692,8 @@ export default function App() {
                 ))}
               </div>
             )}
-            {(activeProject || activeThread?.projectId) && (
-              <label className="project-scope">
-                <input
-                  type="checkbox"
-                  checked={Boolean(questionProjectId(activeThread, askProject, projectId))}
-                  onChange={(event) => {
-                    const enabled = event.target.checked;
-                    setAskProject(enabled);
-                    if (activeThread) {
-                      let scopeId = '';
-                      if (enabled) scopeId = activeThread.projectId || activeProject?.id || '';
-                      setThreads((current) =>
-                        current.map((thread) => {
-                          if (thread.id === activeThread.id)
-                            return { ...thread, projectId: scopeId };
-                          return thread;
-                        }),
-                      );
-                    }
-                  }}
-                />{' '}
-                Ask across {getActiveThreadProjectId()} documents
-              </label>
-            )}
             <textarea
+              aria-label="Ask a question"
               ref={textareaRef}
               onPaste={pasteImage}
               placeholder={getQuestionPlaceholder()}
@@ -4727,9 +4736,9 @@ export default function App() {
                   <ScanEye size={17} />
                 </button>
               </div>
-              <span>{getQuestionContextLabel()}</span>
               <button
                 className="send-button"
+                aria-label="Send question"
                 onClick={() => sendAsk()}
                 disabled={
                   !readerReady || (!composer.trim() && !attachments.length) || activeThread?.busy
@@ -4739,6 +4748,33 @@ export default function App() {
                 <ArrowRight size={18} />
               </button>
             </div>
+          </div>
+          <div className="composer-context">
+            {(activeProject || activeThread?.projectId) && (
+              <label className="project-scope">
+                <input
+                  type="checkbox"
+                  checked={Boolean(questionProjectId(activeThread, askProject, projectId))}
+                  onChange={(event) => {
+                    const enabled = event.target.checked;
+                    setAskProject(enabled);
+                    if (activeThread) {
+                      let scopeId = '';
+                      if (enabled) scopeId = activeThread.projectId || activeProject?.id || '';
+                      setThreads((current) =>
+                        current.map((thread) => {
+                          if (thread.id === activeThread.id)
+                            return { ...thread, projectId: scopeId };
+                          return thread;
+                        }),
+                      );
+                    }
+                  }}
+                />
+                <span>Ask across {getActiveThreadProjectId()} documents</span>
+              </label>
+            )}
+            <span className="composer-context-label">{getQuestionContextLabel()}</span>
           </div>
           {attachmentError && (
             <div className="attachment-error" role="alert">

@@ -1,0 +1,40 @@
+name: Linux AppImage preview
+
+on:
+  push:
+    tags: ['linux-v*']
+
+jobs:
+  appimage:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Validate preview version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          test "$GITHUB_REF_NAME" = "linux-v$version"
+          [[ "$version" == *-preview.* ]]
+      - run: npm ci
+      - run: npm test
+      - run: npm run desktop:package -- --linux AppImage --x64
+      - uses: actions/attest@v4
+        with:
+          subject-path: release/*.AppImage
+      - name: Publish the Linux preview
+        working-directory: release
+        run: |
+          sha256sum ./*.AppImage > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" ./*.AppImage SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
+            --title "PaperReader ${GITHUB_REF_NAME#linux-v} · Linux AppImage" \
+            --notes "Linux x64 preview. Closing the last paper or all tabs returns to the empty home screen. The Library opens separately. Includes the spacing and alignment update to the AI chat composer."

@@ -474,6 +474,7 @@
   padding: clamp(20px, 5cqi, 56px);
 }
 .library-workspace-header,
+.library-workspace-actions,
 .library-workspace-filters {
   display: flex;
   align-items: center;

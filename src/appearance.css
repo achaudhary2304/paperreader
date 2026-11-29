@@ -156,7 +156,6 @@
     .sidebar-footer small,
     .reader-title span,
     .composer-note,
-    .composer-bottom > span,
     .answer-byline,
     .answer-byline strong,
     .settings-modal p,
@@ -188,7 +187,6 @@
     .new-thread-link,
     .text-action,
     .model-help,
-    .project-scope,
     .note-source-link
   ) {
   color: var(--theme-accent) !important;
@@ -874,23 +872,14 @@
   font-size: 12px;
   font-weight: 550;
 }
-[data-theme]
-  :is(
-    .mode-select,
-    .new-thread-link,
-    .composer-note,
-    .composer-note button,
-    .composer-bottom > span,
-    .project-scope
-  ) {
+[data-theme] :is(.mode-select, .new-thread-link, .composer-note, .composer-note button) {
   font-size: 13px;
   line-height: 1.5;
 }
 [data-theme] .companion-panel .composer textarea {
   font-size: max(17px, var(--explanation-font-size, 16px));
   font-weight: 500;
-  line-height: 1.65;
-  min-height: 70px;
+  line-height: 1.5;
 }
 [data-theme] .mode-card strong {
   font-size: 14px;
