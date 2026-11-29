@@ -307,21 +307,21 @@ export default function App() {
   };
 
   const getHasActiveDocClassName = () => {
-    if (!hasActiveDoc) {
+    if (!showingDocument) {
       return ' empty-reader-toolbar';
     }
     return '';
   };
 
   const getHasActiveDoc2 = () => {
-    if (hasActiveDoc) {
+    if (showingDocument) {
       return activeDoc.name;
     }
     return 'No paper open';
   };
 
   const getHasActiveDoc3 = () => {
-    if (hasActiveDoc) {
+    if (showingDocument) {
       return activeDoc.subtitle;
     }
     return 'Your papers are safe in the library.';
@@ -391,7 +391,7 @@ export default function App() {
   };
 
   const getSidebarOpenClassName = () => {
-    if (sidebarOpen && hasActiveDoc) {
+    if (sidebarOpen && showingDocument) {
       return '';
     }
     return 'closed';
@@ -527,7 +527,7 @@ export default function App() {
   };
 
   function renderDocumentIcon() {
-    if (hasActiveDoc) {
+    if (showingDocument) {
       if (isArticle) {
         return <Globe size={18} />;
       }
@@ -634,7 +634,7 @@ export default function App() {
       ]),
     ];
   });
-  const [libraryViewOpen, setLibraryViewOpen] = useState(false);
+  const [workspaceView, setWorkspaceView] = useState('reader');
   const [browseTreeOpen, setBrowseTreeOpen] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
   const [pdf, setPdf] = useState(null);
@@ -895,7 +895,9 @@ export default function App() {
     window.paperlensDesktop?.showWebpage &&
     articleView === 'original',
   );
-  const browsingLibrary = libraryViewOpen && !zenMode;
+  const browsingLibrary = workspaceView === 'library' && !zenMode;
+  const showingHome = !browsingLibrary && (!hasActiveDoc || workspaceView === 'home');
+  const showingDocument = !browsingLibrary && !showingHome;
   let visibleTree = leftOpen;
   if (browsingLibrary) {
     visibleTree = browseTreeOpen;
@@ -905,7 +907,7 @@ export default function App() {
     libraryWorkspaceClass = ' browsing-library';
   }
   const webpageHidden = Boolean(
-    browsingLibrary ||
+    !showingDocument ||
     settingsOpen ||
     annotationDraft ||
     addPaperOpen ||
@@ -1284,6 +1286,9 @@ export default function App() {
           document.querySelector('.library-workspace input')?.focus();
           return;
         }
+        if (!showingDocument) {
+          return;
+        }
         setPaperSearchOpen(true);
         setTimeout(() => document.querySelector('.paper-find input')?.focus(), 0);
       }
@@ -1309,7 +1314,7 @@ export default function App() {
       ) {
         return;
       }
-      if (browsingLibrary) {
+      if (!showingDocument) {
         return;
       }
       const actions = {
@@ -1333,7 +1338,18 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [importBusy, page, pages, pdf, selection, docId, openTabs, browsingLibrary, citationPreview]);
+  }, [
+    importBusy,
+    page,
+    pages,
+    pdf,
+    selection,
+    docId,
+    openTabs,
+    browsingLibrary,
+    showingDocument,
+    citationPreview,
+  ]);
   useEffect(() => {
     return window.paperlensDesktop?.onReaderZoom?.((direction) => {
       if (
@@ -1692,7 +1708,7 @@ export default function App() {
 
   // Document tabs and imports
   const openPaper = (id) => {
-    setLibraryViewOpen(false);
+    setWorkspaceView('reader');
     const getActiveThreadProjectIdProjectsFind = () => {
       if (
         activeThread?.projectId &&
@@ -1761,7 +1777,7 @@ export default function App() {
   const closeTab = (id) => {
     const remaining = openTabs.filter((tab) => tab !== id);
     if (!remaining.length) {
-      setLibraryViewOpen(false);
+      setWorkspaceView('reader');
     }
     if (docId === id) {
       if (remaining.length) {
@@ -1781,7 +1797,7 @@ export default function App() {
   };
 
   const closeAllTabs = () => {
-    setLibraryViewOpen(false);
+    setWorkspaceView('reader');
     readingState.current[docId] = {
       ...readingState.current[docId],
       page,
@@ -3323,7 +3339,7 @@ export default function App() {
   };
   const openEvidenceInPaper = (source) => {
     setArticleView('reader');
-    setLibraryViewOpen(false);
+    setWorkspaceView('reader');
     const targetId = source.docId || docId;
     if (targetId !== docId) {
       openPaper(targetId);
@@ -4061,7 +4077,7 @@ export default function App() {
           }}
           style={{ '--overlay-panel-width': `${fittedLibraryWidth}px` }}
         />
-        {hasActiveDoc && !browsingLibrary && (
+        {showingDocument && (
           <PanelHandle
             edge="right"
             open={sidebarOpen}
@@ -4081,14 +4097,14 @@ export default function App() {
                 setSelection(null);
                 setHoveredAnnotation(null);
                 setPaperSearchOpen(false);
-                setLibraryViewOpen(true);
+                setWorkspaceView('library');
               }}
             >
               <LibraryBig size={16} /> Library
             </button>
             {openTabs.map((id) => {
               const getIdDocIdClassName = () => {
-                if (!browsingLibrary && id === docId) {
+                if (showingDocument && id === docId) {
                   return 'active';
                 }
                 return '';
@@ -4127,7 +4143,7 @@ export default function App() {
                 >
                   <button
                     role="tab"
-                    aria-selected={!browsingLibrary && id === docId}
+                    aria-selected={showingDocument && id === docId}
                     onClick={() => openPaper(id)}
                     title={doc.name}
                   >
@@ -4173,7 +4189,7 @@ export default function App() {
                 <strong>{getHasActiveDoc2()}</strong>
                 <span>{getHasActiveDoc3()}</span>
               </div>
-              {hasActiveDoc && (
+              {showingDocument && (
                 <>
                   <div className="toolbar-spacer" />
                   {isArticle && activeDoc.sourceUrl && window.paperlensDesktop?.showWebpage && (
@@ -4339,7 +4355,7 @@ export default function App() {
             onClick={() => setReaderControlsHidden(false)}
           />
         )}
-        {paperSearchOpen && !browsingLibrary && (
+        {paperSearchOpen && showingDocument && (
           <div className="paper-find">
             <Search size={17} />
             <input
@@ -4398,7 +4414,7 @@ export default function App() {
         )}
         <div className="reader-workspace">
           <div
-            inert={browsingLibrary}
+            inert={!showingDocument}
             className={`reader-scroll${getOriginalViewClassName()}${getRegionModeClassName2()}`}
             ref={readerRef}
             onPointerDown={startRegion}
@@ -4434,29 +4450,6 @@ export default function App() {
               </div>
             )}
             {hasActiveDoc && <div className="paper-surface">{renderDocumentContent()}</div>}
-            {!hasActiveDoc && (
-              <div className="empty-reader">
-                <div className="empty-reader-mark">
-                  <BookOpenText size={29} />
-                </div>
-                <h2>Open a document</h2>
-                <p>Choose a document from your library or add a PDF or webpage.</p>
-                <div>
-                  <button className="primary-action" onClick={() => setLibraryViewOpen(true)}>
-                    <LibraryBig size={16} /> Open library
-                  </button>
-                  <button
-                    className="empty-reader-add"
-                    onClick={() => {
-                      setImportError('');
-                      setAddPaperOpen(true);
-                    }}
-                  >
-                    <Plus size={16} /> Add reading
-                  </button>
-                </div>
-              </div>
-            )}
             {regionDrag && (
               <div
                 className="region-drag-box"
@@ -4475,6 +4468,31 @@ export default function App() {
               </span>
             </div>
           </div>
+          {showingHome && (
+            <div className="reader-home">
+              <div className="empty-reader">
+                <div className="empty-reader-mark">
+                  <BookOpenText size={29} />
+                </div>
+                <h2>Open a document</h2>
+                <p>Choose a document from your library or add a PDF or webpage.</p>
+                <div>
+                  <button className="primary-action" onClick={() => setWorkspaceView('library')}>
+                    <LibraryBig size={16} /> Open library
+                  </button>
+                  <button
+                    className="empty-reader-add"
+                    onClick={() => {
+                      setImportError('');
+                      setAddPaperOpen(true);
+                    }}
+                  >
+                    <Plus size={16} /> Add reading
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
           {browsingLibrary && (
             <LibraryView
               documents={docs}
@@ -4482,7 +4500,7 @@ export default function App() {
               loadPages={(id) => pageContextFor(id, { keepInMemory: false })}
               onOpen={openPaper}
               onPassage={jumpToEvidence}
-              onClose={() => setLibraryViewOpen(false)}
+              onHome={() => setWorkspaceView('home')}
               onAdd={() => {
                 setImportError('');
                 setAddPaperOpen(true);
@@ -4490,7 +4508,7 @@ export default function App() {
             />
           )}
         </div>
-        {hoveredAnnotation && !annotationDraft && !browsingLibrary && (
+        {hoveredAnnotation && !annotationDraft && showingDocument && (
           <div
             className={`annotation-preview annotation-${hoveredAnnotation.item.color}`}
             style={{
@@ -4517,7 +4535,7 @@ export default function App() {
             <small>Click to edit · {hoveredAnnotation.item.tags?.join(', ') || 'No tags'}</small>
           </div>
         )}
-        {selection && !browsingLibrary && (
+        {selection && showingDocument && (
           <div
             className="selection-popover"
             style={{ left: selection.x, top: selection.y }}

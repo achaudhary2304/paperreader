@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { FileText, Globe, Plus, Search, Settings2, X } from 'lucide-react';
+import { FileText, Globe, House, Plus, Search, Settings2 } from 'lucide-react';
 import { filterLibrary } from './articleFormat.js';
 import { findLibraryPassages } from './librarySearch.js';
 
@@ -12,7 +12,7 @@ export default function LibraryView({
   onOpen,
   onPassage,
   onAdd,
-  onClose,
+  onHome,
 }) {
   const [projectId, setProjectId] = useState('');
   const [query, setQuery] = useState('');
@@ -89,13 +89,8 @@ export default function LibraryView({
             <button className="primary-action" onClick={onAdd}>
               <Plus size={17} /> Add reading
             </button>
-            <button
-              className="icon-button"
-              aria-label="Close library"
-              title="Close library"
-              onClick={onClose}
-            >
-              <X size={17} />
+            <button className="library-home-button" onClick={onHome}>
+              <House size={17} /> Home
             </button>
           </div>
         </header>

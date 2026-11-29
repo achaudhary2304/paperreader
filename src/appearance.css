@@ -1048,8 +1048,12 @@
   max-height: 90dvh;
   overflow: auto;
 }
+.reader-home {
+  display: grid;
+  place-items: center;
+  overflow: auto;
+}
 .empty-reader {
-  min-height: calc(100dvh - 190px);
   width: min(650px, 100%);
   margin: 0 auto;
   padding: 45px 25px;

@@ -1,11 +1,11 @@
 export const DEFAULT_THEME = 'slate';
-export const DEFAULT_FONT = 'sourcesans3';
+export const DEFAULT_FONT = 'manrope';
 
 export const THEMES = [
   {
     id: 'slate',
     name: 'Slate',
-    note: 'Neutral · blue grey · Source Sans 3',
+    note: 'Neutral · blue grey · Manrope',
     font: DEFAULT_FONT,
     accent: '#38596a',
     bg: '#f2f3f2',
@@ -101,7 +101,7 @@ export const THEMES = [
   {
     id: 'midnight',
     name: 'Midnight',
-    note: 'Dark · slate · Source Sans 3',
+    note: 'Dark · slate · Manrope',
     font: DEFAULT_FONT,
     accent: '#9fbed0',
     bg: '#14191d',

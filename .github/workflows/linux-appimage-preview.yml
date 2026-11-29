@@ -37,4 +37,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" ./*.AppImage SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
             --title "PaperReader ${GITHUB_REF_NAME#linux-v} · Linux AppImage" \
-            --notes "Linux x64 preview. Closing the last paper or all tabs returns to the empty home screen. The Library opens separately. Includes the spacing and alignment update to the AI chat composer."
+            --notes "Linux x64 preview. Closing the last paper or all tabs returns to the empty home screen. The Library has a labeled Home button. Manrope is the default UI font, and saved font preferences are preserved. Includes the chat composer spacing fixes."
