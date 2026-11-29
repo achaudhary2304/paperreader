@@ -3445,18 +3445,13 @@ textarea:focus-visible {
   border-radius: 6px;
 }
 
-.citation-preview-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 18;
-  display: grid;
-  place-items: center;
-  padding: 18px;
-  background: #17132155;
+.citation-preview::backdrop {
+  background: #17132166;
 }
 .citation-preview {
-  width: min(760px, 100%);
-  max-height: min(80dvh, 760px);
+  width: min(950px, calc(100% - 32px));
+  max-height: 87dvh;
+  padding: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -3492,21 +3487,38 @@ textarea:focus-visible {
   white-space: nowrap;
   font-size: 13px;
 }
-.citation-preview-content {
+.citation-excerpt {
+  flex: none;
+  max-height: 20dvh;
   overflow: auto;
-  padding: 16px;
-  font-size: 14px;
-  line-height: 1.65;
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
+  border-left: 3px solid var(--theme-accent);
+  background: var(--theme-soft);
+  margin: 12px 16px;
+  padding: 9px 12px;
+  font-size: 14px;
+  line-height: 1.55;
 }
-.citation-preview-content p {
-  margin: 0 0 10px;
-}
-.citation-preview-content p:last-child {
-  margin-bottom: 0;
-}
-.citation-preview-content .katex-display {
+.citation-source-view {
+  min-height: 0;
   overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  background: var(--theme-bg);
+}
+.citation-source-view > p {
+  margin: 0;
+  padding: 16px;
+}
+.citation-section-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.65;
+}
+.citation-source-view .react-pdf__Page {
+  width: fit-content;
+  margin: 0 auto;
 }
 .citation-preview > footer {
   display: flex;

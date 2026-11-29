@@ -183,7 +183,7 @@ export default function AnswerMessage({
               <button
                 key={`${source.label}:${source.page}:${index}`}
                 onClick={() => onCitation(source)}
-                title="Jump to this passage"
+                title="Preview this passage"
               >
                 <span>
                   {source.title || activeDoc.name} · {getDocumentsFindDocDoc()} {source.page}

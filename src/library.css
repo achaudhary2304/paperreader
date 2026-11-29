@@ -429,3 +429,201 @@
   height: 100px;
   max-height: 35dvh;
 }
+
+/* Keep the reader mounted while switching to the library. */
+.reader-workspace {
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.reader-workspace > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.reader-workspace > [inert] {
+  visibility: hidden;
+}
+.paper-tabs .library-view-tab {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 7px;
+  min-height: 34px;
+  padding: 0 12px;
+  margin-right: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+  color: var(--theme-muted);
+}
+.paper-tabs .library-view-tab[aria-selected='true'] {
+  color: var(--theme-ink);
+  background: var(--theme-soft);
+}
+.library-workspace {
+  overflow: auto;
+  background: var(--theme-bg);
+  color: var(--theme-ink);
+  container-type: inline-size;
+}
+.library-workspace-content {
+  max-width: 1050px;
+  margin-inline: auto;
+  padding: clamp(20px, 5cqi, 56px);
+}
+.library-workspace-header,
+.library-workspace-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.library-workspace-header {
+  justify-content: space-between;
+  margin-bottom: 25px;
+}
+.library-workspace-header h1 {
+  margin: 0;
+  font-size: 2rem;
+  letter-spacing: -0.035em;
+}
+.library-workspace-filters .library-search {
+  flex: 1 1 245px;
+}
+.library-workspace-filters select {
+  max-width: min(100%, 210px);
+  min-height: 36px;
+  padding: 5px 8px;
+  border: 1px solid var(--theme-line);
+  border-radius: 6px;
+  background: var(--theme-bg);
+  color: var(--theme-ink);
+  font: inherit;
+}
+.library-results-title {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 27px 0 13px;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.library-results-title span,
+.library-workspace-empty,
+.library-document-row small {
+  color: var(--theme-muted);
+}
+.library-document-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  border-top: 1px solid var(--theme-line);
+}
+.library-document-row {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) minmax(65px, 0.3fr) auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  padding: 10px 8px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  border-bottom: 1px solid var(--theme-line);
+  text-align: left;
+  color: var(--theme-ink);
+}
+.library-document-row:hover {
+  background: var(--theme-hover);
+}
+.library-document-icon {
+  display: grid;
+  place-items: center;
+  height: 36px;
+  border-radius: 6px;
+  background: var(--theme-soft);
+  color: var(--theme-accent);
+}
+.library-document-title strong,
+.library-document-title small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.library-document-title strong {
+  font-size: 1rem;
+}
+.library-document-title small {
+  margin-top: 3px;
+}
+.library-document-row small {
+  font-size: 0.8rem;
+}
+.library-document-project {
+  overflow-wrap: anywhere;
+}
+@container (max-width: 490px) {
+  .library-document-row {
+    grid-template-columns: 30px minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .library-document-project {
+    display: none;
+  }
+}
+
+.browsing-library .companion-panel {
+  display: none;
+}
+@media (max-width: 750px) {
+  .browsing-library .library-panel {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+  }
+}
+.library-workspace-filters .library-search input {
+  font-size: 0.95rem;
+}
+
+.library-workspace-options {
+  position: relative;
+}
+.library-workspace-options > summary,
+.library-content-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 5px 9px;
+  border: 1px solid var(--theme-line);
+  border-radius: 6px;
+  color: var(--theme-ink);
+  background: var(--theme-panel);
+  cursor: pointer;
+}
+.library-workspace-options > div {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 5px);
+  z-index: 2;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  border: 1px solid var(--theme-line);
+  border-radius: 6px;
+  background: var(--theme-panel);
+}
+.library-passage-row {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.library-passage-row mark {
+  color: var(--theme-ink);
+  background: var(--theme-soft);
+  text-decoration: underline;
+  text-decoration-color: var(--theme-accent);
+}

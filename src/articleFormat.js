@@ -43,7 +43,7 @@ export function filterLibrary(
   { projectId = '', query = '', kind = 'all', status = 'all', sort = 'recent' } = {},
 ) {
   const project = projects.find((item) => item.id === projectId);
-  const needle = query.trim().toLowerCase();
+  const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return docs
     .filter((doc) => {
       const getDocKindArticle = () => {
@@ -56,10 +56,12 @@ export function filterLibrary(
         (!project || project.paperIds?.includes(doc.id)) &&
         (kind === 'all' || getDocKindArticle() === kind) &&
         (status === 'all' || (doc.status || 'unread') === status) &&
-        [doc.name, doc.subtitle, doc.sourceUrl].some((value) =>
-          String(value || '')
-            .toLowerCase()
-            .includes(needle),
+        terms.every((term) =>
+          [doc.name, doc.subtitle, doc.sourceUrl].some((value) =>
+            String(value || '')
+              .toLowerCase()
+              .includes(term),
+          ),
         )
       );
     })

@@ -12,6 +12,7 @@ import AnswerMessage from './AnswerMessage.jsx';
 import AnnotationEditor from './AnnotationEditor.jsx';
 import ProjectNotesPanel from './ProjectNotesPanel.jsx';
 import PdfReferencePreview from './PdfReferencePreview.jsx';
+import CitationPreview from './CitationPreview.jsx';
 import ArticleReader from './ArticleReader.jsx';
 import OriginalWebpage from './OriginalWebpage.jsx';
 import { articleBlob, readArticle } from './articleFormat.js';
@@ -19,6 +20,7 @@ import ProviderSettings, { BrowserProviderSettings } from './ProviderSettings.js
 import Appearance, { DarkModeButton } from './Appearance.jsx';
 import { UpdateNotice } from './UpdateSettings.jsx';
 import LibraryTree from './LibraryTree.jsx';
+import LibraryView from './LibraryView.jsx';
 import { usePanelLayout } from './usePanelLayout.js';
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
@@ -155,7 +157,7 @@ export default function App() {
   };
 
   const getLeftOpenClassName = () => {
-    if (leftOpen) {
+    if (visibleTree) {
       return '';
     }
     return 'collapsed';
@@ -422,13 +424,6 @@ export default function App() {
     return activeProject?.name;
   };
 
-  const getDocsFindDocDoc = () => {
-    if (docs.find((doc) => doc.id === citationPreview.source.docId)?.kind === 'article') {
-      return 'SECTION';
-    }
-    return 'PAGE';
-  };
-
   const getImportKindArticle = () => {
     if (importKind === 'article') {
       return 'Save a public blog, tutorial, documentation page, or webpage as a readable article. Select passages to ask questions or add annotations.';
@@ -639,6 +634,8 @@ export default function App() {
       ]),
     ];
   });
+  const [libraryViewOpen, setLibraryViewOpen] = useState(false);
+  const [browseTreeOpen, setBrowseTreeOpen] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
   const [pdf, setPdf] = useState(null);
   const [article, setArticle] = useState(null);
@@ -898,7 +895,17 @@ export default function App() {
     window.paperlensDesktop?.showWebpage &&
     articleView === 'original',
   );
+  const browsingLibrary = !hasActiveDoc || (libraryViewOpen && !zenMode);
+  let visibleTree = leftOpen;
+  if (browsingLibrary) {
+    visibleTree = browseTreeOpen;
+  }
+  let libraryWorkspaceClass = '';
+  if (browsingLibrary) {
+    libraryWorkspaceClass = ' browsing-library';
+  }
   const webpageHidden = Boolean(
+    browsingLibrary ||
     settingsOpen ||
     annotationDraft ||
     addPaperOpen ||
@@ -1102,17 +1109,8 @@ export default function App() {
     }
     setPdf(null);
     setPdfFile(null);
-    getPdf(docId)
-      .then(async (stored) => {
-        let blob = stored;
-        // Migrate the original local demo paper into browser storage when present.
-        if (!blob && docId === GUIDE_PAPER.id) {
-          const response = await fetch('/scaling-inherently-interpretable-language-models.pdf');
-          if (response.ok) {
-            blob = await response.blob();
-            await savePdf(docId, blob);
-          }
-        }
+    loadLibraryFile(docId)
+      .then(async (blob) => {
         if (cancelled) {
           return;
         }
@@ -1249,6 +1247,9 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event) => {
+      if (citationPreview) {
+        return;
+      }
       const modifier = event.metaKey || event.ctrlKey;
       if (
         modifier &&
@@ -1279,6 +1280,10 @@ export default function App() {
       }
       if ((event.metaKey || event.ctrlKey) && ['f', 'k'].includes(event.key.toLowerCase())) {
         event.preventDefault();
+        if (browsingLibrary) {
+          document.querySelector('.library-workspace input')?.focus();
+          return;
+        }
         setPaperSearchOpen(true);
         setTimeout(() => document.querySelector('.paper-find input')?.focus(), 0);
       }
@@ -1304,6 +1309,9 @@ export default function App() {
       ) {
         return;
       }
+      if (browsingLibrary) {
+        return;
+      }
       const actions = {
         j: () => goToPage(page + 1),
         k: () => goToPage(page - 1),
@@ -1325,7 +1333,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [importBusy, page, pages, pdf, selection, docId, openTabs]);
+  }, [importBusy, page, pages, pdf, selection, docId, openTabs, browsingLibrary, citationPreview]);
   useEffect(() => {
     return window.paperlensDesktop?.onReaderZoom?.((direction) => {
       if (
@@ -1684,6 +1692,7 @@ export default function App() {
 
   // Document tabs and imports
   const openPaper = (id) => {
+    setLibraryViewOpen(false);
     const getActiveThreadProjectIdProjectsFind = () => {
       if (
         activeThread?.projectId &&
@@ -2199,24 +2208,29 @@ export default function App() {
     setAnnotationProjectId(projectId || '');
   };
 
-  const pageContextFor = async (targetId) => {
+  async function loadLibraryFile(targetId) {
+    let blob;
+    if (targetId === 'sample') {
+      blob = await fetch('/sample-paper.pdf').then((response) => response.blob());
+    } else {
+      blob = await getPdf(targetId);
+    }
+    if (!blob && targetId === GUIDE_PAPER.id) {
+      const response = await fetch('/scaling-inherently-interpretable-language-models.pdf');
+      if (response.ok) {
+        blob = await response.blob();
+        await savePdf(targetId, blob);
+      }
+    }
+    return blob;
+  }
+
+  const pageContextFor = async (targetId, { keepInMemory = true } = {}) => {
     if (paperTextCache.current.has(targetId)) {
       return paperTextCache.current.get(targetId);
     }
     const extraction = (async () => {
-      let blob;
-      if (targetId === 'sample') {
-        blob = await fetch('/sample-paper.pdf').then((response) => response.blob());
-      } else {
-        blob = await getPdf(targetId);
-      }
-      if (!blob && targetId === GUIDE_PAPER.id) {
-        const response = await fetch('/scaling-inherently-interpretable-language-models.pdf');
-        if (response.ok) {
-          blob = await response.blob();
-          await savePdf(targetId, blob);
-        }
-      }
+      const blob = await loadLibraryFile(targetId);
       if (!blob) {
         throw new Error('A project document is missing from local storage.');
       }
@@ -2265,11 +2279,15 @@ export default function App() {
         await document.destroy();
       }
     })();
-    paperTextCache.current.set(targetId, extraction);
+    if (keepInMemory) {
+      paperTextCache.current.set(targetId, extraction);
+    }
     try {
       return await extraction;
     } catch (error) {
-      paperTextCache.current.delete(targetId);
+      if (paperTextCache.current.get(targetId) === extraction) {
+        paperTextCache.current.delete(targetId);
+      }
       throw error;
     }
   };
@@ -3301,6 +3319,7 @@ export default function App() {
   };
   const openEvidenceInPaper = (source) => {
     setArticleView('reader');
+    setLibraryViewOpen(false);
     const targetId = source.docId || docId;
     if (targetId !== docId) {
       openPaper(targetId);
@@ -3309,7 +3328,7 @@ export default function App() {
     setEvidenceFocus({
       docId: targetId,
       page: source.page,
-      quote: source.quote?.slice(0, 100) || '',
+      quote: source.anchor || source.quote || '',
     });
     pendingSearchJump.current = { page: source.page };
     setNavigationTarget({ docId: targetId, page: source.page, stamp: Date.now() });
@@ -3435,30 +3454,7 @@ export default function App() {
     }
 
     if (!hasActiveDoc) {
-      return (
-        <div className="empty-reader">
-          <div className="empty-reader-mark">
-            <BookOpenText size={29} />
-          </div>
-          <span className="eyebrow">LIBRARY</span>
-          <h2>Open a document</h2>
-          <p>Open a document from your library or add a PDF or webpage.</p>
-          <div>
-            <button className="primary-action" onClick={() => setLeftOpen(true)}>
-              <LibraryBig size={16} /> Open library
-            </button>
-            <button
-              className="empty-reader-add"
-              onClick={() => {
-                setImportError('');
-                setAddPaperOpen(true);
-              }}
-            >
-              <Plus size={16} /> Add a paper or article
-            </button>
-          </div>
-        </div>
-      );
+      return null;
     }
     if (originalView) {
       return (
@@ -3772,7 +3768,7 @@ export default function App() {
   }
 
   return (
-    <div className={`app-shell${getZenModeClassName()}`}>
+    <div className={`app-shell${getZenModeClassName()}${libraryWorkspaceClass}`}>
       <aside
         className={`library-panel ${getLeftOpenClassName()}`}
         style={{ '--library-width': `${fittedLibraryWidth}px` }}
@@ -4050,23 +4046,45 @@ export default function App() {
       <main className={`reader-column${getReaderControlsHiddenClassName()}`}>
         <PanelHandle
           edge="left"
-          open={leftOpen}
-          label="library"
-          onClick={() => setLeftOpen((open) => !open)}
+          open={visibleTree}
+          label="folder tree"
+          onClick={() => {
+            if (browsingLibrary) {
+              setBrowseTreeOpen((open) => !open);
+            } else {
+              setLeftOpen((open) => !open);
+            }
+          }}
           style={{ '--overlay-panel-width': `${fittedLibraryWidth}px` }}
         />
-        <PanelHandle
-          edge="right"
-          open={sidebarOpen}
-          label="AI chat"
-          onClick={() => setSidebarOpen((open) => !open)}
-          style={{ '--overlay-panel-width': `${fittedCompanionWidth}px` }}
-        />
+        {!browsingLibrary && (
+          <PanelHandle
+            edge="right"
+            open={sidebarOpen}
+            label="AI chat"
+            onClick={() => setSidebarOpen((open) => !open)}
+            style={{ '--overlay-panel-width': `${fittedCompanionWidth}px` }}
+          />
+        )}
         <div className="reader-controls" hidden={readerControlsHidden}>
-          <div className="paper-tabs" role="tablist" aria-label="Open papers">
+          <div className="paper-tabs" role="tablist" aria-label="Library and open papers">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={browsingLibrary}
+              className="library-view-tab"
+              onClick={() => {
+                setSelection(null);
+                setHoveredAnnotation(null);
+                setPaperSearchOpen(false);
+                setLibraryViewOpen(true);
+              }}
+            >
+              <LibraryBig size={16} /> Library
+            </button>
             {openTabs.map((id) => {
               const getIdDocIdClassName = () => {
-                if (id === docId) {
+                if (!browsingLibrary && id === docId) {
                   return 'active';
                 }
                 return '';
@@ -4105,7 +4123,7 @@ export default function App() {
                 >
                   <button
                     role="tab"
-                    aria-selected={id === docId}
+                    aria-selected={!browsingLibrary && id === docId}
                     onClick={() => openPaper(id)}
                     title={doc.name}
                   >
@@ -4144,7 +4162,7 @@ export default function App() {
               <Plus size={16} />
             </button>
           </div>
-          {!readerControlsHidden && (
+          {!readerControlsHidden && !browsingLibrary && (
             <div className={`reader-toolbar${getHasActiveDocClassName()}`}>
               <div className="reader-doc-icon">{renderDocumentIcon()}</div>
               <div className="reader-title">
@@ -4299,7 +4317,7 @@ export default function App() {
             </div>
           )}
         </div>
-        {!readerControlsHidden && (
+        {!readerControlsHidden && !browsingLibrary && (
           <div className="toolbar-handle-anchor">
             <PanelHandle
               edge="top"
@@ -4317,7 +4335,7 @@ export default function App() {
             onClick={() => setReaderControlsHidden(false)}
           />
         )}
-        {paperSearchOpen && (
+        {paperSearchOpen && !browsingLibrary && (
           <div className="paper-find">
             <Search size={17} />
             <input
@@ -4374,59 +4392,77 @@ export default function App() {
             )}
           </div>
         )}
-        <div
-          className={`reader-scroll${getOriginalViewClassName()}${getRegionModeClassName2()}`}
-          ref={readerRef}
-          onPointerDown={startRegion}
-          onPointerMove={moveRegion}
-          onPointerUp={finishRegion}
-          onScroll={(event) => {
-            setHoveredAnnotation(null);
-            handleReaderScroll(event);
-          }}
-          onMouseOver={previewAnnotation}
-          onMouseLeave={hideAnnotationPreview}
-          onMouseUp={captureSelection}
-          onKeyUp={captureSelection}
-          onClick={(event) => {
-            if (window.getSelection()?.toString()) {
-              return;
-            }
-            const mark = event.target.closest?.('[data-annotation-id]');
-            const item = annotations.find((entry) => entry.id === mark?.dataset.annotationId);
-            if (item) {
+        <div className="reader-workspace">
+          <div
+            inert={browsingLibrary}
+            className={`reader-scroll${getOriginalViewClassName()}${getRegionModeClassName2()}`}
+            ref={readerRef}
+            onPointerDown={startRegion}
+            onPointerMove={moveRegion}
+            onPointerUp={finishRegion}
+            onScroll={(event) => {
               setHoveredAnnotation(null);
-              setAnnotationProjectId(projectId || '');
-              setAnnotationDraft({ ...item });
-            }
-          }}
-        >
-          {docError && (
-            <div className="reader-error">
-              {docError}
-              <button onClick={() => setDocError('')}>
-                <X size={14} />
-              </button>
+              handleReaderScroll(event);
+            }}
+            onMouseOver={previewAnnotation}
+            onMouseLeave={hideAnnotationPreview}
+            onMouseUp={captureSelection}
+            onKeyUp={captureSelection}
+            onClick={(event) => {
+              if (window.getSelection()?.toString()) {
+                return;
+              }
+              const mark = event.target.closest?.('[data-annotation-id]');
+              const item = annotations.find((entry) => entry.id === mark?.dataset.annotationId);
+              if (item) {
+                setHoveredAnnotation(null);
+                setAnnotationProjectId(projectId || '');
+                setAnnotationDraft({ ...item });
+              }
+            }}
+          >
+            {docError && (
+              <div className="reader-error">
+                {docError}
+                <button onClick={() => setDocError('')}>
+                  <X size={14} />
+                </button>
+              </div>
+            )}
+            <div className="paper-surface">{renderDocumentContent()}</div>
+            {regionDrag && (
+              <div
+                className="region-drag-box"
+                style={{
+                  left: regionDrag.left,
+                  top: regionDrag.top,
+                  width: regionDrag.width,
+                  height: regionDrag.height,
+                }}
+              />
+            )}
+            <div className="reading-tip" hidden={originalView || !hasActiveDoc}>
+              <Highlighter size={16} />
+              <span>
+                Select any text to open a doubt. Your place in the paper stays right here.
+              </span>
             </div>
-          )}
-          <div className="paper-surface">{renderDocumentContent()}</div>
-          {regionDrag && (
-            <div
-              className="region-drag-box"
-              style={{
-                left: regionDrag.left,
-                top: regionDrag.top,
-                width: regionDrag.width,
-                height: regionDrag.height,
+          </div>
+          {browsingLibrary && (
+            <LibraryView
+              documents={docs}
+              projects={projects}
+              loadPages={(id) => pageContextFor(id, { keepInMemory: false })}
+              onOpen={openPaper}
+              onPassage={jumpToEvidence}
+              onAdd={() => {
+                setImportError('');
+                setAddPaperOpen(true);
               }}
             />
           )}
-          <div className="reading-tip" hidden={originalView || !hasActiveDoc}>
-            <Highlighter size={16} />
-            <span>Select any text to open a doubt. Your place in the paper stays right here.</span>
-          </div>
         </div>
-        {hoveredAnnotation && !annotationDraft && (
+        {hoveredAnnotation && !annotationDraft && !browsingLibrary && (
           <div
             className={`annotation-preview annotation-${hoveredAnnotation.item.color}`}
             style={{
@@ -4453,7 +4489,7 @@ export default function App() {
             <small>Click to edit · {hoveredAnnotation.item.tags?.join(', ') || 'No tags'}</small>
           </div>
         )}
-        {selection && (
+        {selection && !browsingLibrary && (
           <div
             className="selection-popover"
             style={{ left: selection.x, top: selection.y }}
@@ -4742,56 +4778,21 @@ export default function App() {
       )}
 
       {citationPreview && (
-        <div
-          className="citation-preview-backdrop"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) {
-              setCitationPreview(null);
-            }
+        <CitationPreview
+          key={`${citationPreview.source.docId}:${citationPreview.source.page}`}
+          {...citationPreview}
+          isArticle={
+            docs.find((doc) => doc.id === citationPreview.source.docId)?.kind === 'article'
+          }
+          pdf={citationPreview.source.docId === docId && pdf}
+          loadFile={() => loadLibraryFile(citationPreview.source.docId)}
+          loadPages={() => pageContextFor(citationPreview.source.docId)}
+          onClose={() => setCitationPreview(null)}
+          onOpen={(source) => {
+            openEvidenceInPaper(source);
+            setCitationPreview(null);
           }}
-        >
-          <section
-            className="citation-preview"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Citation source preview"
-          >
-            <header>
-              <div>
-                <span>
-                  SOURCE PREVIEW · {getDocsFindDocDoc()} {citationPreview.source.page}
-                </span>
-                <strong>{citationPreview.title}</strong>
-              </div>
-              <button
-                className="icon-button"
-                aria-label="Close source preview"
-                onClick={() => setCitationPreview(null)}
-              >
-                <X size={17} />
-              </button>
-            </header>
-            <RichText
-              className="citation-preview-content"
-              text={
-                citationPreview.source.quote ||
-                'No text was extracted for this citation. Open the source page to inspect it.'
-              }
-              evidence={[citationPreview.source]}
-              documents={docs}
-            />
-            <footer>
-              <button
-                onClick={() => {
-                  openEvidenceInPaper(citationPreview.source);
-                  setCitationPreview(null);
-                }}
-              >
-                Open source in paper <ArrowRight size={14} />
-              </button>
-            </footer>
-          </section>
-        </div>
+        />
       )}
 
       {annotationDraft && (
