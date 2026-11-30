@@ -44,10 +44,12 @@ export default function FloatingPreview({
   initialWidth,
   initialHeight,
   anchorBounds,
+  savedBounds,
   onInteract,
   children,
 }) {
   const [bounds, setBounds] = useState(() => {
+    if (savedBounds.current) return fit(savedBounds.current);
     const width = Math.min(initialWidth, window.innerWidth - margin * 2);
     const height = Math.min(initialHeight, window.innerHeight - margin * 2);
     return fit({
@@ -73,6 +75,10 @@ export default function FloatingPreview({
       }
     };
   }, []);
+
+  useLayoutEffect(() => {
+    if (!anchorBounds) savedBounds.current = bounds;
+  }, [anchorBounds, bounds, savedBounds]);
 
   function start(event) {
     if (event.button !== 0 || drag.current) return;

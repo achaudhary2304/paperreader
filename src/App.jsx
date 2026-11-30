@@ -666,6 +666,10 @@ export default function App() {
     readJSON('paperlens:readerControlsHidden', false),
   );
   const [pdfReference, setPdfReference] = useState(null);
+  const pdfReferenceBounds = useRef(null);
+  useEffect(() => {
+    if (!pdfReference) pdfReferenceBounds.current = null;
+  }, [pdfReference]);
   const pdfHandle = useRef(null);
   pdfHandle.current = pdf;
   const [annotationProjectId, setAnnotationProjectId] = useState('');
@@ -770,6 +774,10 @@ export default function App() {
   const [paperSearch, setPaperSearch] = useState('');
   const [evidenceFocus, setEvidenceFocus] = useState(null);
   const [citationPreview, setCitationPreview] = useState(null);
+  const citationPreviewBounds = useRef(null);
+  useEffect(() => {
+    if (!citationPreview) citationPreviewBounds.current = null;
+  }, [citationPreview]);
   const [paperSearchOpen, setPaperSearchOpen] = useState(false);
   const [searchMatches, setSearchMatches] = useState([]);
   const [searchMatchIndex, setSearchMatchIndex] = useState(0);
@@ -4840,6 +4848,7 @@ export default function App() {
         <PdfReferencePreview
           key={`${pdfReference.docId}:${pdfReference.pageNumber}:${JSON.stringify(pdfReference.dest)}`}
           {...pdfReference}
+          savedBounds={pdfReferenceBounds}
           onInteract={() => {
             setPdfReference((current) => {
               if (!current?.anchor) return current;
@@ -4859,6 +4868,7 @@ export default function App() {
         <CitationPreview
           key={`${citationPreview.source.docId}:${citationPreview.source.page}:${citationPreview.source.anchor || citationPreview.source.quote || ''}`}
           {...citationPreview}
+          savedBounds={citationPreviewBounds}
           isArticle={
             docs.find((doc) => doc.id === citationPreview.source.docId)?.kind === 'article'
           }

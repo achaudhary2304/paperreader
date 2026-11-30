@@ -78,6 +78,7 @@ export default function PdfReferencePreview({
   dest,
   title,
   anchor,
+  savedBounds,
   onClose,
   onInteract,
   onOpen,
@@ -211,6 +212,7 @@ export default function PdfReferencePreview({
   return (
     <FloatingPreview
       className="pdf-reference-preview"
+      savedBounds={savedBounds}
       label="PDF reference preview"
       initialWidth={680}
       initialHeight={460}

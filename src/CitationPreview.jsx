@@ -11,6 +11,7 @@ export default function CitationPreview({
   pdf,
   loadFile,
   loadPages,
+  savedBounds,
   onClose,
   onOpen,
 }) {
@@ -99,6 +100,7 @@ export default function CitationPreview({
   return (
     <FloatingPreview
       className="citation-preview"
+      savedBounds={savedBounds}
       label="Citation source preview"
       initialWidth={720}
       initialHeight={620}
