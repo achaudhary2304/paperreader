@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Document, Page } from 'react-pdf';
 import { ArrowRight, X } from 'lucide-react';
+import FloatingPreview from './FloatingPreview.jsx';
 import { highlightText } from './pdfTextHighlights.js';
 
 export default function CitationPreview({
@@ -13,18 +14,12 @@ export default function CitationPreview({
   onClose,
   onOpen,
 }) {
-  const dialog = useRef(null);
   const viewport = useRef(null);
+  const revealed = useRef(false);
   const [file, setFile] = useState(null);
   const [sectionText, setSectionText] = useState('');
   const [failed, setFailed] = useState(false);
   const [width, setWidth] = useState(0);
-
-  useEffect(() => {
-    const element = dialog.current;
-    element.showModal();
-    return () => element.close();
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -48,12 +43,12 @@ export default function CitationPreview({
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [isArticle, pdf, source.page]);
 
   useEffect(() => {
     if (isArticle) return;
     const observer = new ResizeObserver(([entry]) => {
-      setWidth(Math.min(940, Math.floor(entry.contentRect.width)));
+      setWidth(Math.floor(entry.contentRect.width));
     });
     observer.observe(viewport.current);
     return () => observer.disconnect();
@@ -64,8 +59,10 @@ export default function CitationPreview({
     if (!root || !source.quote) return;
     highlightText(root, source.anchor || source.quote, []);
     const hit = root.querySelector('.search-hit');
-    if (hit)
+    if (hit && !revealed.current) {
       root.scrollTop += hit.getBoundingClientRect().top - root.getBoundingClientRect().top - 55;
+      revealed.current = true;
+    }
   }
 
   const page = width > 0 && (
@@ -100,18 +97,11 @@ export default function CitationPreview({
   }
 
   return (
-    <dialog
-      ref={dialog}
+    <FloatingPreview
       className="citation-preview"
-      aria-label="Citation source preview"
-      onCancel={(event) => {
-        event.preventDefault();
-        event.stopPropagation();
-        onClose();
-      }}
-      onClick={(event) => {
-        if (event.target === dialog.current) onClose();
-      }}
+      label="Citation source preview"
+      initialWidth={720}
+      initialHeight={620}
     >
       <header>
         <div>
@@ -133,6 +123,6 @@ export default function CitationPreview({
           Open in reader <ArrowRight size={15} />
         </button>
       </footer>
-    </dialog>
+    </FloatingPreview>
   );
 }

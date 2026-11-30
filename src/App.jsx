@@ -1249,7 +1249,20 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (event) => {
-      if (citationPreview) {
+      if (
+        event.key === 'Escape' &&
+        !document.querySelector('[aria-modal="true"],.modal-backdrop')
+      ) {
+        if (citationPreview) {
+          setCitationPreview(null);
+          return;
+        }
+        if (pdfReference) {
+          setPdfReference(null);
+          return;
+        }
+      }
+      if (event.target.closest?.('.floating-preview')) {
         return;
       }
       const modifier = event.metaKey || event.ctrlKey;
@@ -1349,6 +1362,7 @@ export default function App() {
     browsingLibrary,
     showingDocument,
     citationPreview,
+    pdfReference,
   ]);
   useEffect(() => {
     return window.paperlensDesktop?.onReaderZoom?.((direction) => {
@@ -3312,13 +3326,17 @@ export default function App() {
       if (document !== pdfHandle.current || (anchor && !anchor.matches(':hover'))) {
         return;
       }
-      setPdfReference({
+      const preview = {
         pdf: document,
         pageNumber: target,
         dest: resolved,
         docId: sourceId,
         title: libraryDocsRef.current.find((doc) => doc.id === sourceId)?.name || 'Reference',
         anchor,
+      };
+      setPdfReference((current) => {
+        if (anchor && current && !current.anchor) return current;
+        return preview;
       });
     } catch {
       if (!anchor) {
@@ -4833,7 +4851,7 @@ export default function App() {
 
       {citationPreview && (
         <CitationPreview
-          key={`${citationPreview.source.docId}:${citationPreview.source.page}`}
+          key={`${citationPreview.source.docId}:${citationPreview.source.page}:${citationPreview.source.anchor || citationPreview.source.quote || ''}`}
           {...citationPreview}
           isArticle={
             docs.find((doc) => doc.id === citationPreview.source.docId)?.kind === 'article'

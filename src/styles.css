@@ -3474,12 +3474,41 @@ textarea:focus-visible {
   border-radius: 6px;
 }
 
-.citation-preview::backdrop {
-  background: #17132166;
+.floating-preview {
+  position: fixed;
+  z-index: 18;
+}
+.floating-preview > header {
+  flex: none;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.floating-preview > header:active {
+  cursor: grabbing;
+}
+.floating-preview .floating-preview-resize {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  color: var(--theme-muted);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+.floating-preview-resize:focus-visible {
+  outline-offset: -3px;
+}
+.floating-preview-resize:hover {
+  color: var(--theme-accent);
 }
 .citation-preview {
-  width: min(950px, calc(100% - 32px));
-  max-height: 87dvh;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -3530,6 +3559,7 @@ textarea:focus-visible {
   line-height: 1.55;
 }
 .citation-source-view {
+  flex: 1;
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
@@ -3640,10 +3670,7 @@ textarea:focus-visible {
   position: fixed;
   inset: 0;
   z-index: 19;
-  display: grid;
-  place-items: center;
-  padding: 20px;
-  background: #17132155;
+  pointer-events: none;
 }
 .pdf-reference-preview {
   width: min(620px, 100%);
@@ -3715,14 +3742,14 @@ textarea:focus-visible {
   color: inherit;
   font-size: 12px;
 }
-.pdf-reference-backdrop.hover-preview {
-  pointer-events: none;
-  background: transparent;
-}
 .hover-preview .pdf-reference-preview {
   position: absolute;
   width: calc(100vw - 32px);
   pointer-events: auto;
+}
+.floating-preview > footer {
+  flex: none;
+  padding-right: 40px;
 }
 
 .explanation-toolbar-actions {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Page } from 'react-pdf';
+import FloatingPreview from './FloatingPreview.jsx';
 import { ArrowRight, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
 function referenceFraction(page, dest) {
@@ -80,13 +81,6 @@ export default function PdfReferencePreview({
   onClose,
   onOpen,
 }) {
-  const getAnchorClassName = () => {
-    if (anchor) {
-      return ' hover-preview';
-    }
-    return '';
-  };
-
   const renderError = () => {
     if (error) {
       return <p role="alert">{error}</p>;
@@ -130,13 +124,6 @@ export default function PdfReferencePreview({
       setWidth(Math.max(1, Math.floor(entry.contentRect.width))),
     );
     observer.observe(scroll.current);
-    const close = (event) => {
-      if (event.key === 'Escape') {
-        event.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', close, true);
     let closeTimer;
     const leave = (event) => {
       clearTimeout(closeTimer);
@@ -148,12 +135,11 @@ export default function PdfReferencePreview({
         closeTimer = setTimeout(onClose, 250);
       }
     };
-    window.addEventListener('pointermove', leave);
+    if (anchor) window.addEventListener('pointermove', leave);
     return () => {
       observer.disconnect();
       clearTimeout(closeTimer);
       window.removeEventListener('pointermove', leave);
-      window.removeEventListener('keydown', close, true);
     };
   }, [onClose, anchor]);
   const revealTarget = () => {
@@ -171,69 +157,77 @@ export default function PdfReferencePreview({
     const viewport = loadedPage.current.getViewport({ scale: width / original.width });
     scroll.current.scrollTop = getPagePageNumber();
   };
-  return (
-    <div
-      className={`pdf-reference-backdrop${getAnchorClassName()}`}
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) {
-          onClose();
-        }
-      }}
-    >
-      <section
-        className="pdf-reference-preview"
-        style={position}
-        role="dialog"
-        aria-modal={!anchor}
-        aria-label="PDF reference preview"
-      >
-        <header>
-          <div>
-            <span>REFERENCE · PAGE {page}</span>
-            <strong>{title}</strong>
-          </div>
-          <button className="icon-button" aria-label="Close reference preview" onClick={onClose}>
-            <X size={18} />
-          </button>
-        </header>
-        <div className="pdf-reference-scroll" ref={scroll}>
-          {renderError()}
+  const content = (
+    <>
+      <header>
+        <div>
+          <span>REFERENCE · PAGE {page}</span>
+          <strong>{title}</strong>
         </div>
-        <footer>
-          <div>
-            <button
-              aria-label="Previous reference page"
-              disabled={page <= 1}
-              onClick={() => setPage((value) => value - 1)}
-            >
-              <ChevronLeft size={16} />
-            </button>
-            <span>
-              {page} / {pdf.numPages}
-            </span>
-            <button
-              aria-label="Next reference page"
-              disabled={page >= pdf.numPages}
-              onClick={() => setPage((value) => value + 1)}
-            >
-              <ChevronRight size={16} />
-            </button>
-          </div>
+        <button className="icon-button" aria-label="Close reference preview" onClick={onClose}>
+          <X size={18} />
+        </button>
+      </header>
+      <div className="pdf-reference-scroll" ref={scroll}>
+        {renderError()}
+      </div>
+      <footer>
+        <div>
           <button
-            onClick={() => {
-              const getPagePageNumberOnClick = () => {
-                if (page === pageNumber) {
-                  return referenceFraction(loadedPage.current, dest);
-                }
-                return 0;
-              };
-              return onOpen(page, getPagePageNumberOnClick());
-            }}
+            aria-label="Previous reference page"
+            disabled={page <= 1}
+            onClick={() => setPage((value) => value - 1)}
           >
-            Open in paper <ArrowRight size={14} />
+            <ChevronLeft size={16} />
           </button>
-        </footer>
-      </section>
-    </div>
+          <span>
+            {page} / {pdf.numPages}
+          </span>
+          <button
+            aria-label="Next reference page"
+            disabled={page >= pdf.numPages}
+            onClick={() => setPage((value) => value + 1)}
+          >
+            <ChevronRight size={16} />
+          </button>
+        </div>
+        <button
+          onClick={() => {
+            const getPagePageNumberOnClick = () => {
+              if (page === pageNumber) {
+                return referenceFraction(loadedPage.current, dest);
+              }
+              return 0;
+            };
+            return onOpen(page, getPagePageNumberOnClick());
+          }}
+        >
+          Open in paper <ArrowRight size={14} />
+        </button>
+      </footer>
+    </>
+  );
+  if (anchor) {
+    return (
+      <div className="pdf-reference-backdrop hover-preview">
+        <section
+          className="pdf-reference-preview"
+          style={position}
+          aria-label="PDF reference preview"
+        >
+          {content}
+        </section>
+      </div>
+    );
+  }
+  return (
+    <FloatingPreview
+      className="pdf-reference-preview"
+      label="PDF reference preview"
+      initialWidth={680}
+      initialHeight={460}
+    >
+      {content}
+    </FloatingPreview>
   );
 }
