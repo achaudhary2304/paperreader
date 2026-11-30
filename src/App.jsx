@@ -4840,6 +4840,12 @@ export default function App() {
         <PdfReferencePreview
           key={`${pdfReference.docId}:${pdfReference.pageNumber}:${JSON.stringify(pdfReference.dest)}`}
           {...pdfReference}
+          onInteract={() => {
+            setPdfReference((current) => {
+              if (!current?.anchor) return current;
+              return { ...current, anchor: undefined };
+            });
+          }}
           onClose={() => setPdfReference(null)}
           onOpen={(number, yRatio) => {
             setPage(number);

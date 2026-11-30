@@ -79,6 +79,7 @@ export default function PdfReferencePreview({
   title,
   anchor,
   onClose,
+  onInteract,
   onOpen,
 }) {
   const renderError = () => {
@@ -207,25 +208,14 @@ export default function PdfReferencePreview({
       </footer>
     </>
   );
-  if (anchor) {
-    return (
-      <div className="pdf-reference-backdrop hover-preview">
-        <section
-          className="pdf-reference-preview"
-          style={position}
-          aria-label="PDF reference preview"
-        >
-          {content}
-        </section>
-      </div>
-    );
-  }
   return (
     <FloatingPreview
       className="pdf-reference-preview"
       label="PDF reference preview"
       initialWidth={680}
       initialHeight={460}
+      anchorBounds={anchor ? position : undefined}
+      onInteract={onInteract}
     >
       {content}
     </FloatingPreview>

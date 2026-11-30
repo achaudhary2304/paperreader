@@ -3666,12 +3666,6 @@ textarea:focus-visible {
     bottom: auto;
   }
 }
-.pdf-reference-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 19;
-  pointer-events: none;
-}
 .pdf-reference-preview {
   width: min(620px, 100%);
   height: min(380px, calc(100dvh - 32px));
@@ -3741,11 +3735,6 @@ textarea:focus-visible {
   background: var(--theme-soft, #f5f2fa);
   color: inherit;
   font-size: 12px;
-}
-.hover-preview .pdf-reference-preview {
-  position: absolute;
-  width: calc(100vw - 32px);
-  pointer-events: auto;
 }
 .floating-preview > footer {
   flex: none;

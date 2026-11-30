@@ -43,6 +43,8 @@ export default function FloatingPreview({
   label,
   initialWidth,
   initialHeight,
+  anchorBounds,
+  onInteract,
   children,
 }) {
   const [bounds, setBounds] = useState(() => {
@@ -61,7 +63,7 @@ export default function FloatingPreview({
   useLayoutEffect(() => {
     const previousFocus = document.activeElement;
     const element = panel.current;
-    element.focus();
+    if (!anchorBounds) element.focus();
     const resize = () => setBounds(fit);
     window.addEventListener('resize', resize);
     return () => {
@@ -78,14 +80,17 @@ export default function FloatingPreview({
     const dragging = event.target.closest('header') && !event.target.closest('button');
     if (!resizing && !dragging) return;
 
+    const startBounds = anchorBounds || bounds;
     drag.current = {
-      bounds,
+      bounds: startBounds,
       x: event.clientX,
       y: event.clientY,
       resizing,
       pointerId: event.pointerId,
     };
     event.currentTarget.setPointerCapture(event.pointerId);
+    setBounds(startBounds);
+    onInteract?.();
     event.preventDefault();
   }
 
@@ -116,13 +121,14 @@ export default function FloatingPreview({
     if (!arrow) return;
     event.preventDefault();
     const step = event.shiftKey ? 40 : 16;
-    setBounds((value) => adjust(value, arrow[0] * step, arrow[1] * step, resizing));
+    onInteract?.();
+    setBounds((value) => adjust(anchorBounds || value, arrow[0] * step, arrow[1] * step, resizing));
   }
 
   return createPortal(
     <section
       className={`${className} floating-preview`}
-      style={bounds}
+      style={anchorBounds || bounds}
       ref={panel}
       role="dialog"
       aria-label={label}
