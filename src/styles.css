@@ -2592,6 +2592,9 @@ textarea:focus-visible {
 .react-pdf__Page__textContent .paper-annotation.search-hit {
   outline: 2px solid #d4a728;
 }
+.annotationLayer section[data-paperreader-managed] {
+  display: none;
+}
 .embedded-annotation-hit {
   position: absolute;
   z-index: 3;

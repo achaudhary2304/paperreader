@@ -640,6 +640,8 @@ export default function App() {
   const [browseTreeOpen, setBrowseTreeOpen] = useState(false);
   const [pdfFile, setPdfFile] = useState(null);
   const [pdf, setPdf] = useState(null);
+  const [managedPdfOverlay, setManagedPdfOverlay] = useState(null);
+  const overlayPdfLoad = useRef(null);
   const [article, setArticle] = useState(null);
   const [articleView, setArticleView] = useState(() => {
     if (window.paperlensDesktop?.showWebpage) {
@@ -3592,28 +3594,28 @@ export default function App() {
             const viewport = first.getViewport({ scale: 1 });
             setPageRatio(viewport.height / viewport.width);
             setPdf(loaded);
+            overlayPdfLoad.current = loaded;
             setPages(loaded.numPages);
             setPage((n) => Math.min(loaded.numPages, Math.max(1, n)));
             setDocError('');
+            let saved;
+            if (activeDoc.sourceFolderId) {
+              try {
+                const { savedPdfAnnotations } = await import('./annotatedPdf.js');
+                saved = await savedPdfAnnotations(await loaded.getData());
+                if (overlayPdfLoad.current === loaded && currentDocId.current === docId) {
+                  setManagedPdfOverlay({ pdf: loaded, ids: new Set(saved.keys()) });
+                }
+              } catch {
+                // Third-party annotations can still be imported if PDF-lib cannot read the file.
+              }
+            }
             const scanKey = `${docId}:${pdfRevision}`;
             if (!scannedPdfAnnotations.current.has(scanKey)) {
               scannedPdfAnnotations.current.add(scanKey);
-              const readAnnotations = async () => {
-                if (!activeDoc.sourceFolderId) return readPdfAnnotations(loaded, docId);
-                let saved;
-                try {
-                  const { savedPdfAnnotations } = await import('./annotatedPdf.js');
-                  saved = await savedPdfAnnotations(await loaded.getData());
-                } catch {
-                  // Third-party annotations can still be imported if PDF-lib cannot read the file.
-                }
-                return readPdfAnnotations(loaded, docId, saved);
-              };
-              readAnnotations()
+              readPdfAnnotations(loaded, docId, saved)
                 .then((imported) => {
-                  if (!imported.length) {
-                    return;
-                  }
+                  if (!imported.length) return;
                   setAnnotations((current) => {
                     const known = new Set(
                       current.filter((item) => item.docId === docId).map((item) => item.id),
@@ -3644,6 +3646,7 @@ export default function App() {
               annotationsByPage={annotationsByPage}
               onTextReady={onPageTextReady}
               onReference={previewPdfReference}
+              managedPdfIds={managedPdfOverlay?.pdf === pdf ? managedPdfOverlay.ids : undefined}
             />
           )}
         </Document>

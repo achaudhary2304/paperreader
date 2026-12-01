@@ -150,7 +150,7 @@ test('writing back a comment updates or removes its pair and preserves third-par
   const bytes = await source.save();
   const document = await pdfjs.getDocument({ data: bytes.slice() }).promise;
   const comment = {
-    id: 'comment-one',
+    id: 'saved-note',
     kind: 'Comment',
     page: 1,
     note: 'First version',

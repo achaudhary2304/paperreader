@@ -15,6 +15,7 @@ const PdfPage = React.memo(function PdfPage({
   annotations,
   onTextReady,
   onReference,
+  managedPdfIds,
 }) {
   const renderVisible = () => {
     if (visible) {
@@ -30,6 +31,7 @@ const PdfPage = React.memo(function PdfPage({
             setPageRatio(viewport.height / viewport.width);
           }}
           onRenderTextLayerSuccess={textReady}
+          onRenderAnnotationLayerSuccess={hideManagedPdfOverlays}
           loading={
             <div className="page-placeholder" style={{ height: Math.ceil(width * pageRatio) }}>
               <span className="spinner" />
@@ -59,6 +61,21 @@ const PdfPage = React.memo(function PdfPage({
     observer.observe(element.current);
     return () => observer.disconnect();
   }, [scrollRoot]);
+  const hideManagedPdfOverlays = useCallback(() => {
+    if (!element.current || !managedPdfIds?.size) return;
+    for (const section of element.current.querySelectorAll(
+      '.annotationLayer section[data-annotation-id]',
+    )) {
+      const popupTargets = (section.getAttribute('aria-controls') || '').split(',');
+      const managed =
+        managedPdfIds.has(section.dataset.annotationId) ||
+        popupTargets.some((target) => managedPdfIds.has(target.replace(/^pdfjs_internal_id_/, '')));
+      section.toggleAttribute('data-paperreader-managed', managed);
+    }
+  }, [managedPdfIds]);
+  useEffect(() => {
+    if (visible) hideManagedPdfOverlays();
+  }, [hideManagedPdfOverlays, visible]);
   const textReady = useCallback(() => {
     const getMatching = () => {
       if (matching) {
@@ -112,7 +129,7 @@ const PdfPage = React.memo(function PdfPage({
         {renderVisible()}
         {visible &&
           annotations
-            .filter((item) => item.embedded && item.kind !== 'Region')
+            .filter((item) => (item.embedded || item.pdfName) && item.kind !== 'Region')
             .flatMap((item) =>
               item.rects.map((rect, index) => (
                 <span
@@ -173,6 +190,7 @@ function PdfPages({
   annotationsByPage,
   onTextReady,
   onReference,
+  managedPdfIds,
 }) {
   return (
     <>
@@ -197,6 +215,7 @@ function PdfPages({
             annotations={annotationsByPage[index + 1] || EMPTY_ANNOTATIONS}
             onTextReady={onTextReady}
             onReference={onReference}
+            managedPdfIds={managedPdfIds}
           />
         );
       })}

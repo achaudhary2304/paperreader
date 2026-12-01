@@ -110,7 +110,7 @@ export async function savedPdfAnnotations(bytes) {
       saved.set(`${ref.objectNumber}R`, {
         id: name.slice(savedPrefix.length),
         owner: fieldText(dict, 'PaperReaderDoc'),
-        paired: name.endsWith('-note'),
+        paired: name.endsWith('-note') && dict.get(PDFName.of('Subtype')) === PDFName.of('Text'),
         note: fieldText(dict, 'Contents'),
         region: dict.get(PDFName.of('Subtype')) === PDFName.of('Square'),
         tags: fieldText(dict, 'Subj')
@@ -143,7 +143,8 @@ function removeAnnotations(output, annotations, removed, writeBack) {
       if (!(dict instanceof PDFDict)) continue;
       const name = fieldText(dict, 'NM');
       const owned = name.startsWith(savedPrefix);
-      const id = name.slice(savedPrefix.length).replace(/-note$/, '');
+      let id = name.slice(savedPrefix.length);
+      if (dict.get(PDFName.of('Subtype')) === PDFName.of('Text')) id = id.replace(/-note$/, '');
       if (
         (owned && replaced.has(id)) ||
         (writeBack && ref.objectNumber && removals.get(index + 1)?.has(`${ref.objectNumber}R`))
