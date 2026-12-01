@@ -32,6 +32,8 @@ contextBridge.exposeInMainWorld('paperlensDesktop', {
   chooseLibraryFolder: () => ipcRenderer.invoke('library:choose-folder'),
   scanLibraryFolders: () => ipcRenderer.invoke('library:scan-folders'),
   scanLibraryFolder: (folderId) => ipcRenderer.invoke('library:scan-folder', folderId),
+  writeLibraryPdf: (fileId, hash, bytes) =>
+    ipcRenderer.invoke('library:write-pdf', fileId, hash, bytes),
   readLibraryPdf: (fileId) => ipcRenderer.invoke('library:read-pdf', fileId),
   removeLibraryFolder: (folderId) => ipcRenderer.invoke('library:remove-folder', folderId),
 });

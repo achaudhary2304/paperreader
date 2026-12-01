@@ -1,4 +1,4 @@
-import { PDFDocument, PDFHexString, PDFName, PDFArray, PDFDict } from 'pdf-lib';
+import { PDFDocument, PDFHexString, PDFName, PDFArray, PDFDict, PDFString } from 'pdf-lib';
 
 const COLORS = { yellow: [1, 0.86, 0.28], green: [0.45, 0.8, 0.57], blue: [0.43, 0.72, 0.94] };
 
@@ -22,6 +22,7 @@ function locatedRects(annotation, textContent, viewport) {
     }
   });
   const needle = annotation.text.toLowerCase().replace(/\s+/g, ' ').trim();
+  if (!needle) return [];
   const matches = [];
   for (let start = text.indexOf(needle); start >= 0; start = text.indexOf(needle, start + 1)) {
     matches.push(start);
@@ -90,8 +91,90 @@ function locatedRects(annotation, textContent, viewport) {
   });
 }
 
-export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
-  const output = await PDFDocument.load(sourceBytes);
+const savedPrefix = 'PaperReader:';
+const fieldText = (dict, name) => {
+  const value = dict?.lookup(PDFName.of(name));
+  if (value instanceof PDFHexString || value instanceof PDFString) return value.decodeText();
+  return '';
+};
+
+export async function savedPdfAnnotations(bytes) {
+  const document = await PDFDocument.load(bytes, { updateMetadata: false });
+  const saved = new Map();
+  for (const page of document.getPages()) {
+    for (const ref of page.node.Annots()?.asArray() || []) {
+      const dict = document.context.lookup(ref);
+      if (!(dict instanceof PDFDict)) continue;
+      const name = fieldText(dict, 'NM');
+      if (!name.startsWith(savedPrefix) || !ref.objectNumber) continue;
+      saved.set(`${ref.objectNumber}R`, {
+        id: name.slice(savedPrefix.length),
+        owner: fieldText(dict, 'PaperReaderDoc'),
+        paired: name.endsWith('-note'),
+        note: fieldText(dict, 'Contents'),
+        region: dict.get(PDFName.of('Subtype')) === PDFName.of('Square'),
+        tags: fieldText(dict, 'Subj')
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+      });
+    }
+  }
+  return saved;
+}
+
+function removeAnnotations(output, annotations, removed, writeBack) {
+  const removals = new Map();
+  for (const item of removed) {
+    if (!removals.has(item.page)) removals.set(item.page, new Set());
+    removals.get(item.page).add(item.pdfObjectId);
+  }
+  const replaced = new Set(
+    [...annotations, ...removed]
+      .filter((item) => !item.embedded)
+      .map((item) => item.pdfName || item.id),
+  );
+  for (const [index, page] of output.getPages().entries()) {
+    const entries = page.node.Annots();
+    if (!entries) continue;
+    for (let offset = entries.size() - 1; offset >= 0; offset--) {
+      const ref = entries.get(offset);
+      const dict = output.context.lookup(ref);
+      if (!(dict instanceof PDFDict)) continue;
+      const name = fieldText(dict, 'NM');
+      const owned = name.startsWith(savedPrefix);
+      const id = name.slice(savedPrefix.length).replace(/-note$/, '');
+      if (
+        (owned && replaced.has(id)) ||
+        (writeBack && ref.objectNumber && removals.get(index + 1)?.has(`${ref.objectNumber}R`))
+      ) {
+        entries.remove(offset);
+        if (ref.objectNumber && dict.has(PDFName.of('Popup'))) {
+          const popup = dict.get(PDFName.of('Popup'));
+          const popupIndex = entries.asArray().indexOf(popup);
+          if (popupIndex >= 0) {
+            entries.remove(popupIndex);
+            if (popupIndex < offset) offset--;
+          }
+        }
+      }
+    }
+  }
+}
+
+export async function createAnnotatedPdf(
+  sourceBytes,
+  sourcePdf,
+  annotations,
+  { writeBack = false, removed = [] } = {},
+) {
+  const output = await PDFDocument.load(sourceBytes, { updateMetadata: false });
+  removeAnnotations(output, annotations, removed, writeBack);
+  const nameFor = (id) => PDFHexString.fromText(writeBack ? savedPrefix + id : id);
+  const ownerFor = (annotation) => {
+    if (!writeBack || !annotation.docId) return {};
+    return { PaperReaderDoc: PDFHexString.fromText(annotation.pdfOwner || annotation.docId) };
+  };
   for (const annotation of annotations.filter((item) => item.embedded && item.edited)) {
     const page = output.getPage(annotation.page - 1);
     const entries = page?.node.Annots();
@@ -155,7 +238,7 @@ export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
         if (annotation.kind === 'Comment') {
           return '';
         }
-        return annotation.note || annotation.text;
+        return annotation.note || (writeBack ? '' : annotation.text);
       };
       const getAnnotationTags2 = () => {
         if (annotation.tags?.length) {
@@ -170,6 +253,7 @@ export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
       } else {
         rects = locatedRects(annotation, textContent, viewport);
       }
+      const pdfName = annotation.pdfName || annotation.id || '';
       if (annotation.kind === 'Region') {
         const getAnnotationTags = () => {
           if (annotation.tags?.length) {
@@ -180,6 +264,7 @@ export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
 
         const rect = rects[0];
         if (!rect) {
+          if (writeBack) throw new Error('Could not locate the annotated region.');
           continue;
         }
         const topLeft = viewport.convertToPdfPoint(
@@ -205,7 +290,8 @@ export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
             F: 4,
             Contents: PDFHexString.fromText(annotation.note || annotation.text),
             T: PDFHexString.fromText('PaperReader'),
-            NM: PDFHexString.fromText(annotation.id || ''),
+            NM: nameFor(pdfName),
+            ...ownerFor(annotation),
             BS: { Type: 'Border', W: 2 },
             ...getAnnotationTags(),
           }),
@@ -235,6 +321,7 @@ export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
         bounds.push(topLeft, topRight, bottomLeft, bottomRight);
       }
       if (!quads.length) {
+        if (writeBack) throw new Error('Could not locate the annotated passage.');
         continue;
       }
       const xs = bounds.map((point) => point[0]),
@@ -251,7 +338,8 @@ export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
           F: 4,
           Contents: PDFHexString.fromText(getAnnotationKindComment()),
           T: PDFHexString.fromText('PaperReader'),
-          NM: PDFHexString.fromText(annotation.id || ''),
+          NM: nameFor(pdfName),
+          ...ownerFor(annotation),
           ...getAnnotationTags2(),
         }),
       );
@@ -275,7 +363,8 @@ export async function createAnnotatedPdf(sourceBytes, sourcePdf, annotations) {
             F: 4,
             Contents: PDFHexString.fromText(annotation.note || ''),
             T: PDFHexString.fromText('PaperReader'),
-            NM: PDFHexString.fromText(`${annotation.id || ''}-note`),
+            NM: nameFor(`${pdfName}-note`),
+            ...ownerFor(annotation),
             ...getAnnotationTags3(),
           }),
         );

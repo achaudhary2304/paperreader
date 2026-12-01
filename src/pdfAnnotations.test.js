@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { PDFDocument, PDFHexString } from 'pdf-lib';
 import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { readPdfAnnotations } from './pdfAnnotations.js';
-import { createAnnotatedPdf } from './annotatedPdf.js';
+import { createAnnotatedPdf, savedPdfAnnotations } from './annotatedPdf.js';
 
 test('reads standard PDF highlights and comments with usable page positions', async () => {
   const source = await PDFDocument.create();
@@ -131,5 +131,67 @@ test('PDF export preserves imported annotations and adds standard markup, region
     }
   } finally {
     await original.destroy();
+  }
+});
+
+test('writing back a comment updates or removes its pair and preserves third-party notes', async () => {
+  const source = await PDFDocument.create();
+  const page = source.addPage([300, 300]);
+  page.node.addAnnot(
+    source.context.register(
+      source.context.obj({
+        Type: 'Annot',
+        Subtype: 'Text',
+        Rect: [10, 10, 30, 30],
+        Contents: PDFHexString.fromText('Third-party comment'),
+      }),
+    ),
+  );
+  const bytes = await source.save();
+  const document = await pdfjs.getDocument({ data: bytes.slice() }).promise;
+  const comment = {
+    id: 'comment-one',
+    kind: 'Comment',
+    page: 1,
+    note: 'First version',
+    text: 'Selected passage',
+    rects: [{ x: 0.2, y: 0.2, w: 0.3, h: 0.05 }],
+  };
+  const read = async (data) => {
+    const saved = await savedPdfAnnotations(data);
+    const reopened = await pdfjs.getDocument({ data: data.slice() }).promise;
+    try {
+      return await readPdfAnnotations(reopened, 'local-paper', saved);
+    } finally {
+      await reopened.destroy();
+    }
+  };
+  try {
+    const first = await createAnnotatedPdf(bytes, document, [comment], { writeBack: true });
+    const revised = await createAnnotatedPdf(first, document, [{ ...comment, note: 'Edited' }], {
+      writeBack: true,
+    });
+    const annotations = await read(revised);
+    assert.deepEqual(
+      annotations.map((item) => item.note),
+      ['Third-party comment', 'Edited'],
+    );
+    assert.equal(annotations[1].id, comment.id);
+    assert.equal(annotations[1].kind, 'Comment');
+    const deleted = await createAnnotatedPdf(revised, document, [], {
+      writeBack: true,
+      removed: [annotations[1]],
+    });
+    assert.deepEqual(
+      (await read(deleted)).map((item) => item.note),
+      ['Third-party comment'],
+    );
+    const deletedImported = await createAnnotatedPdf(deleted, document, [], {
+      writeBack: true,
+      removed: [annotations[0]],
+    });
+    assert.equal((await read(deletedImported)).length, 0);
+  } finally {
+    await document.destroy();
   }
 });

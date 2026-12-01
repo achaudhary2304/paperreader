@@ -1,5 +1,16 @@
-import { createHash } from 'node:crypto';
-import { mkdir, readFile, readdir, realpath, stat, writeFile } from 'node:fs/promises';
+import { createHash, randomUUID } from 'node:crypto';
+import { constants } from 'node:fs';
+import {
+  access,
+  mkdir,
+  readFile,
+  readdir,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { basename, extname, join, relative, resolve, sep } from 'node:path';
 
 const idFor = (value) => createHash('sha256').update(value).digest('hex');
@@ -100,6 +111,24 @@ export function createLibraryFolderService(directory, dialog) {
     return result;
   }
 
+  async function resolvePdf(fileId) {
+    const file = files.get(fileId);
+    if (!file || !roots.has(file.folderId)) {
+      throw new Error('Scan this computer folder again before opening the PDF.');
+    }
+    const path = await realpath(file.path);
+    const rootPath = roots.get(file.folderId).path;
+    if (path !== rootPath && !path.startsWith(`${rootPath}${sep}`)) {
+      throw new Error('The PDF is outside its registered folder.');
+    }
+    const info = await stat(path);
+    if (!info.isFile() || info.size > 500 * 1024 * 1024 || extname(path).toLowerCase() !== '.pdf') {
+      throw new Error('This PDF is too large or is no longer available.');
+    }
+    return { path, info };
+  }
+
+  const saving = new Set();
   return {
     load,
     async choose(parentWindow) {
@@ -132,24 +161,32 @@ export function createLibraryFolderService(directory, dialog) {
       }
       await persist();
     },
+    async writePdf(fileId, expectedHash, bytes) {
+      if (saving.has(fileId)) throw new Error('This PDF is already being saved.');
+      saving.add(fileId);
+      let temp;
+      try {
+        const { path, info } = await resolvePdf(fileId);
+        if (
+          bytes.byteLength > 500 * 1024 * 1024 ||
+          Buffer.from(bytes.subarray(0, 5)).toString() !== '%PDF-'
+        ) {
+          throw new Error('The updated file is not a supported PDF.');
+        }
+        await access(path, constants.W_OK);
+        temp = join(path, '..', `.paperreader-${randomUUID()}.tmp`);
+        await writeFile(temp, bytes, { flag: 'wx', mode: info.mode & 0o777 });
+        if (idFor(await readFile(path)) !== expectedHash) {
+          throw new Error('The PDF changed on disk. Refresh its folder before saving again.');
+        }
+        await rename(temp, path);
+      } finally {
+        saving.delete(fileId);
+        if (temp) await rm(temp, { force: true }).catch(() => {});
+      }
+    },
     async readPdf(fileId) {
-      const file = files.get(fileId);
-      if (!file || !roots.has(file.folderId)) {
-        throw new Error('Scan this computer folder again before opening the PDF.');
-      }
-      const path = await realpath(file.path);
-      const rootPath = roots.get(file.folderId).path;
-      if (path !== rootPath && !path.startsWith(`${rootPath}${sep}`)) {
-        throw new Error('The PDF is outside its registered folder.');
-      }
-      const info = await stat(path);
-      if (
-        !info.isFile() ||
-        info.size > 500 * 1024 * 1024 ||
-        extname(path).toLowerCase() !== '.pdf'
-      ) {
-        throw new Error('This PDF is too large or is no longer available.');
-      }
+      const { path } = await resolvePdf(fileId);
       return new Uint8Array(await readFile(path));
     },
   };

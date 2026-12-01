@@ -51,6 +51,7 @@ import {
   GripVertical,
   ImagePlus,
   ScanEye,
+  Save,
   Keyboard,
   Maximize2,
   ChevronUp,
@@ -66,6 +67,7 @@ import {
   savePaperText,
 } from './storage.js';
 import { projectReadme } from './projectNotes.js';
+import { usePdfWriteBack } from './usePdfWriteBack.js';
 import { readPdfAnnotations } from './pdfAnnotations.js';
 import { askWithPaperCache } from './paperRequest.js';
 import { GROQ_MODELS as ANSWER_MODELS } from '../shared/models.js';
@@ -660,6 +662,7 @@ export default function App() {
   const [threads, setThreads] = useState(() =>
     readJSON('paperlens:threads', []).map((thread) => ({ ...thread, busy: false })),
   );
+  const pdfWriteBack = usePdfWriteBack(pdfjs);
   const [annotations, setAnnotations] = useState(() => readJSON('paperlens:annotations', []));
   const [annotationDraft, setAnnotationDraft] = useState(null);
   const [readerControlsHidden, setReaderControlsHidden] = useState(() =>
@@ -858,6 +861,9 @@ export default function App() {
     [searchMatches],
   );
   const activeDoc = docs.find((d) => d.id === docId) || SAMPLE;
+  const canWritePdf = Boolean(activeDoc.sourceFolderId && window.paperlensDesktop?.writeLibraryPdf);
+  const writePdfAnnotations = canWritePdf && pdfWriteBack.enabled[docId];
+  const writePdfError = pdfWriteBack.errors[docId];
   const hasActiveDoc = docs.some((d) => d.id === docId);
   const activeProject = projects.find((project) => project.id === projectId) || null;
   const docThreads = useMemo(
@@ -2929,6 +2935,7 @@ export default function App() {
         createdAt: Date.now(),
       };
       setAnnotations((current) => [...current, item]);
+      if (writePdfAnnotations) pdfWriteBack.save(docId, [item]);
       clear();
       return;
     }
@@ -2985,6 +2992,7 @@ export default function App() {
         return [...current, item];
       }
     });
+    if (writePdfAnnotations && item.docId === docId) pdfWriteBack.save(docId, [item]);
     setProjects((current) =>
       current.map((project) => ({
         ...project,
@@ -3092,10 +3100,17 @@ export default function App() {
     goToPage(item.page);
     setTimeout(() => scrollAnnotationHit(item.page), 150);
   };
-  const download = () => {
+  const download = async () => {
     if (article) {
       downloadBlob(articleBlob(article), `${activeDoc.name}.article.json`);
       return;
+    }
+    if (canWritePdf) {
+      const latest = await getPdf(docId).catch(() => null);
+      if (latest) {
+        downloadBlob(latest, `${activeDoc.name}.pdf`);
+        return;
+      }
     }
     const a = document.createElement('a');
     a.href = pdfFile;
@@ -3110,11 +3125,13 @@ export default function App() {
     setBackupError('');
     try {
       const { createAnnotatedPdf } = await import('./annotatedPdf.js');
-      const response = await fetch(pdfFile);
-      if (!response.ok) {
-        throw new Error('Could not read the original PDF.');
+      let source = await getPdf(docId);
+      if (!source) {
+        const response = await fetch(pdfFile);
+        if (!response.ok) throw new Error('Could not read the original PDF.');
+        source = await response.blob();
       }
-      const bytes = await createAnnotatedPdf(await response.arrayBuffer(), pdf, docAnnotations);
+      const bytes = await createAnnotatedPdf(await source.arrayBuffer(), pdf, docAnnotations);
       downloadBlob(
         new Blob([bytes], { type: 'application/pdf' }),
         `${activeDoc.name} - annotated.pdf`,
@@ -3581,13 +3598,26 @@ export default function App() {
             const scanKey = `${docId}:${pdfRevision}`;
             if (!scannedPdfAnnotations.current.has(scanKey)) {
               scannedPdfAnnotations.current.add(scanKey);
-              readPdfAnnotations(loaded, docId)
+              const readAnnotations = async () => {
+                if (!activeDoc.sourceFolderId) return readPdfAnnotations(loaded, docId);
+                let saved;
+                try {
+                  const { savedPdfAnnotations } = await import('./annotatedPdf.js');
+                  saved = await savedPdfAnnotations(await loaded.getData());
+                } catch {
+                  // Third-party annotations can still be imported if PDF-lib cannot read the file.
+                }
+                return readPdfAnnotations(loaded, docId, saved);
+              };
+              readAnnotations()
                 .then((imported) => {
                   if (!imported.length) {
                     return;
                   }
                   setAnnotations((current) => {
-                    const known = new Set(current.map((item) => item.id));
+                    const known = new Set(
+                      current.filter((item) => item.docId === docId).map((item) => item.id),
+                    );
                     return [...current, ...imported.filter((item) => !known.has(item.id))];
                   });
                 })
@@ -4330,6 +4360,25 @@ export default function App() {
                   >
                     <Highlighter size={18} />
                   </button>
+                  {canWritePdf && (
+                    <button
+                      className="tool-icon"
+                      title="Save annotations to original PDF"
+                      aria-label="Save annotations to original PDF"
+                      aria-pressed={Boolean(writePdfAnnotations)}
+                      onClick={() => {
+                        pdfWriteBack.setPreference(docId, !writePdfAnnotations);
+                        if (!writePdfAnnotations) {
+                          pdfWriteBack.save(
+                            docId,
+                            docAnnotations.filter((item) => !item.embedded || item.edited),
+                          );
+                        }
+                      }}
+                    >
+                      <Save size={18} />
+                    </button>
+                  )}
                 </>
               )}
               <div className="toolbar-global-actions" role="group" aria-label="App controls">
@@ -4467,6 +4516,12 @@ export default function App() {
               }
             }}
           >
+            {writePdfAnnotations && writePdfError && (
+              <div className="reader-error" role="alert">
+                Changes saved in PaperReader. Original PDF update failed. {writePdfError}
+                <button onClick={() => pdfWriteBack.save(docId)}>Retry</button>
+              </div>
+            )}
             {docError && (
               <div className="reader-error">
                 {docError}
@@ -4894,6 +4949,9 @@ export default function App() {
           onClose={() => setAnnotationDraft(null)}
           onSave={saveAnnotation}
           onDelete={() => {
+            if (writePdfAnnotations && annotationDraft.docId === docId) {
+              pdfWriteBack.save(docId, [], [annotationDraft]);
+            }
             setAnnotations((current) => current.filter((item) => item.id !== annotationDraft.id));
             setProjects((current) =>
               current.map((project) => ({

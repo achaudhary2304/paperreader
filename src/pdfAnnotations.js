@@ -76,14 +76,23 @@ function colorName(rgb) {
   return 'yellow';
 }
 
-export async function readPdfAnnotations(document, docId) {
+export async function readPdfAnnotations(document, docId, saved = new Map()) {
   const imported = [];
+  const pairedNotes = new Map(
+    [...saved.values()]
+      .filter((item) => item.paired)
+      .map((item) => [item.id.slice(0, -5), item.note]),
+  );
   for (let pageNumber = 1; pageNumber <= document.numPages; pageNumber++) {
     const page = await document.getPage(pageNumber);
     const viewport = page.getViewport({ scale: 1 });
     const records = await page.getAnnotations({ intent: 'display' });
     for (const [index, annotation] of records.entries()) {
-      const kind = TYPES[annotation.annotationType];
+      const own = saved.get(annotation.id);
+      if (own?.paired) continue;
+      let kind = TYPES[annotation.annotationType];
+      if (own?.region) kind = 'Region';
+      if (pairedNotes.has(own?.id)) kind = 'Comment';
       if (!kind || annotation.annotationType === 2 || annotation.annotationType === 16) {
         continue;
       }
@@ -91,10 +100,16 @@ export async function readPdfAnnotations(document, docId) {
       if (!rects.length) {
         continue;
       }
-      const note = annotation.contentsObj?.str || annotation.contents || '';
+      const note =
+        pairedNotes.get(own?.id) ?? (annotation.contentsObj?.str || annotation.contents || '');
       const label = annotation.titleObj?.str || kind;
+      let id = `pdf:${docId}:${pageNumber}:${annotation.id || index}`;
+      if (own && (!own.owner || own.owner === docId)) id = own.id;
+      else if (own) id = `pdf:${docId}:${own.id}`;
       imported.push({
-        id: `pdf:${docId}:${pageNumber}:${annotation.id || index}`,
+        id,
+        pdfName: own?.id,
+        pdfOwner: own?.owner,
         docId,
         page: pageNumber,
         text: note || label,
@@ -102,10 +117,10 @@ export async function readPdfAnnotations(document, docId) {
         color: colorName(annotation.color),
         kind,
         rects,
-        embedded: true,
+        embedded: !own,
         pdfObjectId: annotation.id,
         originalRect: annotation.rect,
-        tags: [],
+        tags: own?.tags || [],
         createdAt: 0,
       });
     }

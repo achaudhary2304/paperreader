@@ -184,6 +184,18 @@ async function startDesktop() {
     }
     return libraryFolders.readPdf(fileId);
   });
+  ipcMain.handle('library:write-pdf', (event, fileId, expectedHash, bytes) => {
+    if (
+      !trusted(event) ||
+      typeof fileId !== 'string' ||
+      typeof expectedHash !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(expectedHash) ||
+      !(bytes instanceof Uint8Array)
+    ) {
+      throw new Error('Invalid library PDF write request.');
+    }
+    return libraryFolders.writePdf(fileId, expectedHash, bytes);
+  });
   ipcMain.handle('library:remove-folder', async (event, folderId) => {
     if (!trusted(event) || typeof folderId !== 'string') {
       throw new Error('Untrusted library folder request.');

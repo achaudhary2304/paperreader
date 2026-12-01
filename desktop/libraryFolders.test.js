@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -31,6 +32,16 @@ test('computer folder scan discovers nested PDFs, refreshes, and reads only regi
       '%PDF-second',
     );
     await assert.rejects(service.readPdf('unknown'), /Scan this computer folder again/);
+
+    const id = added.files[0].id;
+    const digest = (text) => createHash('sha256').update(text).digest('hex');
+    await service.writePdf(id, digest('%PDF-first'), Buffer.from('%PDF-with-notes'));
+    await writeFile(pdf, '%PDF-external-edit');
+    await assert.rejects(
+      service.writePdf(id, digest('%PDF-with-notes'), Buffer.from('%PDF-new-comment')),
+      /changed on disk/,
+    );
+    assert.equal(new TextDecoder().decode(await service.readPdf(id)), '%PDF-external-edit');
 
     const reloaded = createLibraryFolderService(join(temporary, 'appdata'), {});
     await reloaded.load();

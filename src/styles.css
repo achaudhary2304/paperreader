@@ -484,6 +484,11 @@ textarea:focus-visible {
   display: grid;
   place-items: center;
 }
+.tool-icon[aria-pressed='true'] {
+  background: var(--theme-soft);
+  color: var(--theme-accent);
+  box-shadow: inset 0 0 0 1px var(--theme-accent);
+}
 .page-controls span {
   padding: 0 5px;
 }
