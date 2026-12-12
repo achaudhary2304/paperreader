@@ -14,6 +14,7 @@ import { createOpenRouterClient, smallestFreeTextModel } from './openrouter.js';
 import { createCompatibleClient } from './compatible.js';
 import { completeWithFallback } from './inference.js';
 import { answerEvidence } from './evidence.js';
+import { searchSearx } from './searxSearch.js';
 import { searchExa } from './exaSearch.js';
 
 const requestContext = new AsyncLocalStorage();
@@ -122,20 +123,23 @@ async function browserInfer(key, messages, options) {
 }
 
 async function directSearch(query, onTiming, signal) {
+  const searxUrl = process.env.SEARXNG_URL?.trim();
   const key = process.env.EXA_API_KEY;
-  if (!key) {
+  if (!searxUrl && !key) {
     return null;
   }
   const started = performance.now();
   let outcome = 'error';
   try {
-    const sources = await searchExa(key, query, { signal });
+    const sources = searxUrl
+      ? await searchSearx(searxUrl, query, { signal })
+      : await searchExa(key, query, { signal });
     outcome = 'ok';
     return sources;
   } finally {
     onTiming?.({
       stage: 'Web search',
-      provider: 'Exa',
+      provider: searxUrl ? 'SearXNG' : 'Exa',
       ms: Math.round(performance.now() - started),
       outcome,
     });

@@ -123,18 +123,18 @@ export function createResearchAgents({
           return { report: '', sources };
         }
         if (sources) {
-          directReport = 'Exa returned no usable source excerpts.';
+          directReport = 'Direct web search returned no usable source excerpts.';
         }
       } catch {
         signal?.throwIfAborted();
-        directReport = 'Direct Exa search failed.';
+        directReport = 'Direct web search failed.';
       }
     }
     if (!key) {
       return {
         report:
           directReport ||
-          'Broad web search was unavailable because no Exa or Groq key is configured.',
+          'Broad web search was unavailable because no SearXNG URL, Exa key, or Groq key is configured.',
         sources: [],
       };
     }

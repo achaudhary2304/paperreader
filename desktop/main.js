@@ -319,8 +319,8 @@ async function startDesktop() {
       {
         label: 'Edit',
         submenu: [
-          { role: 'undo' },
-          { role: 'redo' },
+          { role: 'undo', registerAccelerator: false },
+          { role: 'redo', registerAccelerator: false },
           { type: 'separator' },
           { role: 'cut' },
           { role: 'copy' },

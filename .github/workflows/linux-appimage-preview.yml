@@ -37,4 +37,4 @@ jobs:
           gh release create "$GITHUB_REF_NAME" ./*.AppImage SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --latest=false \
             --title "PaperReader ${GITHUB_REF_NAME#linux-v} · Linux AppImage" \
-            --notes "Linux x64 preview. Closing the last paper or all tabs returns to the empty home screen. The Library has a labeled Home button. Manrope is the default UI font, and saved font preferences are preserved. Includes the chat composer spacing fixes."
+            --notes "Linux x64 preview for annotation testing. Drag to select whole words or hold Alt for precise selection. Use Ctrl+Z and Ctrl+Shift+Z to undo and redo annotation changes in the current paper. The selection menu now opens clear of the passage when space allows. Also includes PDF write-back improvements and optional SearXNG web search. Close any running PaperReader instance before opening this build. It uses your existing local library."

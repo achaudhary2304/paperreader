@@ -2561,6 +2561,26 @@ textarea:focus-visible {
   border-color: #f3d5d7;
 }
 /* PDF highlights and personal annotations. */
+.pdf-markup-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+.pdf-markup-rect {
+  position: absolute;
+  border-radius: 2px;
+  background: #ffe26994;
+  box-shadow: inset 0 -1px #d9a327;
+}
+.pdf-markup-rect.annotation-green {
+  background: #8bd7ad86;
+  box-shadow: inset 0 -1px #50a771;
+}
+.pdf-markup-rect.annotation-blue {
+  background: #8bc4ec86;
+  box-shadow: inset 0 -1px #5e9dcc;
+}
 .react-pdf__Page__textContent .paper-annotation {
   color: transparent;
   border-radius: 2px;
@@ -3937,4 +3957,12 @@ textarea:focus-visible {
   .toolbar-global-actions {
     gap: 3px;
   }
+}
+
+.annotation-heading .section-toggle {
+  flex: 1;
+}
+.annotation-heading button:disabled {
+  opacity: 0.4;
+  cursor: default;
 }
