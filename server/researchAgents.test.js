@@ -35,7 +35,7 @@ test('missing search credentials and search failures are explicit rather than pr
   });
   const unavailable = await service.browserResearch('', 'Question');
   assert.equal(calls, 0);
-  assert.match(unavailable.report, /no Exa or Groq key/);
+  assert.match(unavailable.report, /no SearXNG URL, Exa key, or Groq key/);
   const failed = await service.browserResearch('test-key', 'Question');
   assert.equal(calls, 1);
   assert.deepEqual(failed.sources, []);

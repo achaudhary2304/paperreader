@@ -192,10 +192,13 @@ export default function ProviderSettings({
         setSaved(data);
         setForm(
           Object.fromEntries(
-            ['LLM_BASE_URL', 'LLM_MODEL', 'LLM_VISION_MODEL', 'LLM_PROVIDER_NAME'].map((field) => [
-              field,
-              data[field] || '',
-            ]),
+            [
+              'SEARXNG_URL',
+              'LLM_BASE_URL',
+              'LLM_MODEL',
+              'LLM_VISION_MODEL',
+              'LLM_PROVIDER_NAME',
+            ].map((field) => [field, data[field] || '']),
           ),
         );
       })
@@ -318,10 +321,11 @@ export default function ProviderSettings({
         <SettingsPanel id="providers" tab={tab}>
           {field('OPENROUTER_API_KEY', 'OPENROUTER KEY · FREE MODELS', 'sk-or-v1-…', true)}
           {field('GROQ_API_KEY', 'GROQ KEY', 'gsk_…', true)}
+          {field('SEARXNG_URL', 'SEARXNG URL · OPTIONAL WEB SEARCH', 'http://localhost:8080')}
           {field(
             'EXA_API_KEY',
             'EXA KEY · OPTIONAL WEB SEARCH',
-            'Leave blank to use Groq search',
+            'Used when no SearXNG URL is set',
             true,
           )}
           <details className="custom-provider-fields">

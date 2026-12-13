@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Page } from 'react-pdf';
 import { highlightText } from './pdfTextHighlights.js';
+import { memoAnnotationPage, usesAnnotationRects } from './pdfAnnotationRects.js';
 const EMPTY_ANNOTATIONS = [];
 
-const PdfPage = React.memo(function PdfPage({
+const PdfPage = memoAnnotationPage(function PdfPage({
   number,
   total,
   width,
@@ -30,7 +31,7 @@ const PdfPage = React.memo(function PdfPage({
             const viewport = page.getViewport({ scale: 1 });
             setPageRatio(viewport.height / viewport.width);
           }}
-          onRenderTextLayerSuccess={textReady}
+          onRenderTextLayerSuccess={onTextLayerRendered}
           onRenderAnnotationLayerSuccess={hideManagedPdfOverlays}
           loading={
             <div className="page-placeholder" style={{ height: Math.ceil(width * pageRatio) }}>
@@ -76,25 +77,40 @@ const PdfPage = React.memo(function PdfPage({
   useEffect(() => {
     if (visible) hideManagedPdfOverlays();
   }, [hideManagedPdfOverlays, visible]);
-  const textReady = useCallback(() => {
-    const getMatching = () => {
-      if (matching) {
-        return searchQuery;
+  const lastTextMarkup = useRef(null);
+  const textReady = useCallback(
+    (rendered = false) => {
+      if (!element.current) return;
+      const query = matching ? searchQuery : focusQuote;
+      const legacy = annotations.filter(
+        (item) =>
+          !usesAnnotationRects(item) &&
+          !item.embedded &&
+          ['Highlight', 'Comment'].includes(item.kind),
+      );
+      const previous = lastTextMarkup.current;
+      if (
+        rendered ||
+        previous?.query !== query ||
+        previous.legacy.length !== legacy.length ||
+        legacy.some((item, index) => item !== previous.legacy[index])
+      ) {
+        highlightText(element.current, query, legacy);
+        lastTextMarkup.current = { query, legacy };
       }
-      return focusQuote;
-    };
-
-    if (!element.current) {
-      return;
-    }
-    highlightText(element.current, getMatching(), annotations);
-    onTextReady(number);
-  }, [matching, searchQuery, focusQuote, annotations, number, onTextReady]);
+      onTextReady(number);
+    },
+    [matching, searchQuery, focusQuote, annotations, number, onTextReady],
+  );
+  // React-PDF rebuilds its text layer when this render callback changes identity.
+  const textReadyRef = useRef(textReady);
+  useLayoutEffect(() => {
+    textReadyRef.current = textReady;
+  }, [textReady]);
+  const onTextLayerRendered = useCallback(() => textReadyRef.current(true), []);
   useEffect(() => {
-    if (visible) {
-      textReady();
-    }
-  }, [matching, searchQuery, focusQuote, annotations, visible]);
+    if (visible) textReady();
+  }, [textReady, visible]);
   useEffect(() => () => clearTimeout(referenceTimer.current), []);
   const previewReference = (event) => {
     const anchor = event.target.closest?.('.linkAnnotation a');
@@ -127,6 +143,25 @@ const PdfPage = React.memo(function PdfPage({
     >
       <div className="pdf-page-frame" style={{ minHeight: Math.ceil(width * pageRatio) }}>
         {renderVisible()}
+        {visible && annotations.some(usesAnnotationRects) && (
+          <div className="pdf-markup-layer" aria-hidden="true">
+            {annotations.filter(usesAnnotationRects).flatMap((item) =>
+              item.rects.map((rect, index) => (
+                <span
+                  key={`${item.id}:${index}`}
+                  className={`pdf-markup-rect annotation-${item.color || 'yellow'}`}
+                  data-annotation-id={item.id}
+                  style={{
+                    left: `${rect.x * 100}%`,
+                    top: `${rect.y * 100}%`,
+                    width: `${rect.w * 100}%`,
+                    height: `${rect.h * 100}%`,
+                  }}
+                />
+              )),
+            )}
+          </div>
+        )}
         {visible &&
           annotations
             .filter((item) => (item.embedded || item.pdfName) && item.kind !== 'Region')

@@ -1,3 +1,10 @@
+import {
+  annotationChange,
+  applyItem,
+  applyLinks,
+  createAnnotationHistory,
+} from './annotationHistory.js';
+import { snapSelection } from './smartSelection.js';
 import { questionProjectId } from './projectScope.js';
 import { MODES } from './readerModes.js';
 import { zoomShortcut } from '../shared/zoomShortcut.js';
@@ -7,6 +14,7 @@ import { captureReadingPosition } from './readingPosition.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Document, pdfjs } from 'react-pdf';
 import PdfPages from './PdfPages.jsx';
+import { annotationRectAt } from './pdfAnnotationRects.js';
 import RichText from './RichText.jsx';
 import AnswerMessage from './AnswerMessage.jsx';
 import AnnotationEditor from './AnnotationEditor.jsx';
@@ -25,6 +33,8 @@ import { usePanelLayout } from './usePanelLayout.js';
 import 'react-pdf/dist/Page/TextLayer.css';
 import 'react-pdf/dist/Page/AnnotationLayer.css';
 import {
+  Undo2,
+  Redo2,
   ArrowDownToLine,
   ArrowRight,
   BookOpenText,
@@ -664,8 +674,9 @@ export default function App() {
   const [threads, setThreads] = useState(() =>
     readJSON('paperlens:threads', []).map((thread) => ({ ...thread, busy: false })),
   );
-  const pdfWriteBack = usePdfWriteBack(pdfjs);
+  const pdfWriteBack = usePdfWriteBack();
   const [annotations, setAnnotations] = useState(() => readJSON('paperlens:annotations', []));
+  const [annotationHistory] = useState(createAnnotationHistory);
   const [annotationDraft, setAnnotationDraft] = useState(null);
   const [readerControlsHidden, setReaderControlsHidden] = useState(() =>
     readJSON('paperlens:readerControlsHidden', false),
@@ -690,6 +701,7 @@ export default function App() {
     () => readJSON('paperlens:reading', {})[docId]?.threadId || null,
   );
   const [selection, setSelection] = useState(null);
+  const selectionMenuRef = useRef(null);
   const [answerSelection, setAnswerSelection] = useState(null);
   const [regionMode, setRegionMode] = useState(false);
   const [regionDrag, setRegionDrag] = useState(null);
@@ -914,6 +926,31 @@ export default function App() {
   const browsingLibrary = workspaceView === 'library' && !zenMode;
   const showingHome = !browsingLibrary && (!hasActiveDoc || workspaceView === 'home');
   const showingDocument = !browsingLibrary && !showingHome;
+  useEffect(() => {
+    const reader = readerRef.current;
+    if (!showingDocument || !reader) return;
+    let accumulated = 0;
+    let lastEvent = 0;
+    const zoomFromTouchpad = (event) => {
+      // Chromium delivers touchpad pinch as a Ctrl-modified wheel event.
+      if (!event.ctrlKey || !event.deltaY || !event.cancelable) return;
+      event.preventDefault();
+      if (event.timeStamp - lastEvent > 180) accumulated = 0;
+      lastEvent = event.timeStamp;
+      if (event.deltaMode !== 0) {
+        changeZoom(-Math.sign(event.deltaY));
+        return;
+      }
+      if (Math.sign(accumulated) !== Math.sign(event.deltaY)) accumulated = 0;
+      accumulated += event.deltaY;
+      if (Math.abs(accumulated) >= 16) {
+        changeZoom(-Math.sign(accumulated));
+        accumulated = 0;
+      }
+    };
+    reader.addEventListener('wheel', zoomFromTouchpad, { passive: false });
+    return () => reader.removeEventListener('wheel', zoomFromTouchpad);
+  }, [showingDocument, changeZoom]);
   let visibleTree = leftOpen;
   if (browsingLibrary) {
     visibleTree = browseTreeOpen;
@@ -1228,7 +1265,7 @@ export default function App() {
       if (
         !selected?.rangeCount ||
         selected.isCollapsed ||
-        selected.toString().trim().length < 3 ||
+        !selected.toString().trim() ||
         !readerRef.current?.contains(selected.anchorNode) ||
         !readerRef.current?.contains(selected.focusNode)
       ) {
@@ -1287,6 +1324,17 @@ export default function App() {
         !event.altKey &&
         !document.querySelector('[aria-modal="true"],.modal-backdrop')
       ) {
+        const key = event.key.toLowerCase();
+        if (
+          showingDocument &&
+          (key === 'z' || key === 'y') &&
+          !event.target.isContentEditable &&
+          !event.target.closest?.('input,textarea,select,[role="textbox"]')
+        ) {
+          event.preventDefault();
+          handleHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+          return;
+        }
         let tabIndex;
         if (/^[1-9]$/.test(event.key)) {
           tabIndex = Number(event.key) - 1;
@@ -2046,70 +2094,119 @@ export default function App() {
   };
 
   // Passage selection and image attachments
-  const captureSelection = useCallback(() => {
-    if (regionMode) {
-      return;
-    }
+  useLayoutEffect(() => {
+    const menu = selectionMenuRef.current;
+    const reader = readerRef.current;
     const selected = window.getSelection();
-    const text = selected?.toString().replace(/\s+/g, ' ').trim();
-    if (
-      !text ||
-      text.length < 3 ||
-      !selected.rangeCount ||
-      !readerRef.current?.contains(selected.anchorNode)
-    ) {
-      setSelection(null);
-      return;
-    }
-    clearTimeout(annotationHoverTimer.current);
-    setHoveredAnnotation(null);
-    setAnswerSelection(null);
-    const rect = selected.getRangeAt(0).getBoundingClientRect();
-    const start = selected.getRangeAt(0).startContainer;
-    const pageElement = start.parentElement?.closest('[data-pdf-page]');
-    const sourcePage = Number(pageElement?.dataset.pdfPage) || page;
-    const startSpan = start.parentElement?.closest('.react-pdf__Page__textContent > span');
-    let anchorSpanIndex;
-    if (startSpan && pageElement) {
-      anchorSpanIndex = [
-        ...pageElement.querySelectorAll('.react-pdf__Page__textContent > span'),
-      ].indexOf(startSpan);
-    } else {
-      anchorSpanIndex = -1;
-    }
-    const pdfPage = pageElement?.querySelector('.react-pdf__Page, .article-section-content');
-    const box = pdfPage?.getBoundingClientRect();
-    let rects;
-    if (box) {
-      rects = [...selected.getRangeAt(0).getClientRects()]
-        .filter(
-          (part) =>
-            part.width > 1 &&
-            part.height > 1 &&
-            part.left >= box.left - 2 &&
-            part.right <= box.right + 2 &&
-            part.top >= box.top - 2 &&
-            part.bottom <= box.bottom + 2,
-        )
-        .map((part) => ({
-          x: (part.left - box.left) / box.width,
-          y: (part.top - box.top) / box.height,
-          w: part.width / box.width,
-          h: part.height / box.height,
-        }));
-    } else {
-      rects = [];
-    }
-    setSelection({
-      text: text.slice(0, 1800),
-      page: sourcePage,
-      anchorSpanIndex,
-      anchorCharOffset: selected.getRangeAt(0).startOffset,
-      rects,
-      x: Math.max(12, Math.min(rect.left, window.innerWidth - 300)),
-      y: Math.max(72, Math.min(rect.top - 56, window.innerHeight - 265)),
-    });
-  }, [page, regionMode]);
+    if (!menu || !reader || !selected?.rangeCount) return;
+    const range = selected.getRangeAt(0);
+    const position = () => {
+      const rect = range.getBoundingClientRect();
+      const bounds = reader.getBoundingClientRect();
+      const { width, height } = menu.getBoundingClientRect();
+      const gap = 10;
+      const maxLeft = window.innerWidth - width - gap;
+      const maxTop = window.innerHeight - height - gap;
+      let left = rect.left;
+      let top = rect.bottom + gap;
+      if (top > maxTop) {
+        const above = rect.top - height - gap;
+        if (above >= gap) {
+          top = above;
+        } else if (rect.right + gap <= maxLeft || rect.left >= width + 2 * gap) {
+          left = rect.right + gap <= maxLeft ? rect.right + gap : rect.left - width - gap;
+          top = rect.top;
+        } else if (rect.top > window.innerHeight - rect.bottom) {
+          top = above;
+        }
+      }
+      menu.style.visibility =
+        rect.bottom < bounds.top || rect.top > bounds.bottom ? 'hidden' : 'visible';
+      menu.style.left = `${Math.max(gap, Math.min(left, maxLeft))}px`;
+      menu.style.top = `${Math.max(gap, Math.min(top, maxTop))}px`;
+    };
+    position();
+    const observer = new ResizeObserver(position);
+    observer.observe(menu);
+    observer.observe(reader);
+    reader.addEventListener('scroll', position);
+    return () => {
+      observer.disconnect();
+      reader.removeEventListener('scroll', position);
+    };
+  }, [selection, showingDocument]);
+
+  const captureSelection = useCallback(
+    (event) => {
+      if (regionMode) {
+        return;
+      }
+      const selected = window.getSelection();
+      if (
+        !selected?.rangeCount ||
+        selected.isCollapsed ||
+        !readerRef.current?.contains(selected.anchorNode) ||
+        !readerRef.current?.contains(selected.focusNode) ||
+        !selected.toString().trim()
+      ) {
+        setSelection(null);
+        return;
+      }
+      if (event.type === 'mouseup' && !event.altKey) snapSelection(selected);
+      const text = selected.toString().replace(/\s+/g, ' ').trim();
+      if (!text) {
+        setSelection(null);
+        return;
+      }
+      clearTimeout(annotationHoverTimer.current);
+      setHoveredAnnotation(null);
+      setAnswerSelection(null);
+      const range = selected.getRangeAt(0);
+      const start = range.startContainer;
+      const pageElement = start.parentElement?.closest('[data-pdf-page]');
+      const sourcePage = Number(pageElement?.dataset.pdfPage) || page;
+      const startSpan = start.parentElement?.closest('.react-pdf__Page__textContent > span');
+      let anchorSpanIndex;
+      if (startSpan && pageElement) {
+        anchorSpanIndex = [
+          ...pageElement.querySelectorAll('.react-pdf__Page__textContent > span'),
+        ].indexOf(startSpan);
+      } else {
+        anchorSpanIndex = -1;
+      }
+      const pdfPage = pageElement?.querySelector('.react-pdf__Page, .article-section-content');
+      const box = pdfPage?.getBoundingClientRect();
+      let rects;
+      if (box) {
+        rects = [...range.getClientRects()]
+          .filter(
+            (part) =>
+              part.width > 1 &&
+              part.height > 1 &&
+              part.left >= box.left - 2 &&
+              part.right <= box.right + 2 &&
+              part.top >= box.top - 2 &&
+              part.bottom <= box.bottom + 2,
+          )
+          .map((part) => ({
+            x: (part.left - box.left) / box.width,
+            y: (part.top - box.top) / box.height,
+            w: part.width / box.width,
+            h: part.height / box.height,
+          }));
+      } else {
+        rects = [];
+      }
+      setSelection({
+        text: text.slice(0, 1800),
+        page: sourcePage,
+        anchorSpanIndex,
+        anchorCharOffset: range.startOffset,
+        rects,
+      });
+    },
+    [page, regionMode],
+  );
 
   const captureAnswerSelection = () => {
     const getStartNodeTypeNodeELEMENTNODE = () => {
@@ -2897,6 +2994,7 @@ export default function App() {
       })),
     );
     setThreads((current) => current.filter((thread) => thread.docId !== id));
+    annotationHistory.clear(id);
     setAnnotations((current) => current.filter((item) => item.docId !== id));
     const remaining = openTabs.filter((tab) => tab !== id);
     if (docId === id) {
@@ -2907,6 +3005,54 @@ export default function App() {
     paperTextCache.current.delete(id);
   };
   // Annotations and linked notes
+  function applyAnnotation(change, target) {
+    clearTimeout(annotationHoverTimer.current);
+    setHoveredAnnotation(null);
+    setAnnotations((current) => applyItem(current, change, target));
+    setProjects((current) => applyLinks(current, change, target));
+    if (
+      writePdfAnnotations &&
+      (target.item || change.before.item || change.after.item).docId === docId
+    ) {
+      if (target.item) {
+        // Restoring an imported comment must also overwrite its edited PDF contents.
+        const item = target.item;
+        pdfWriteBack.save(docId, [item.embedded ? { ...item, edited: true } : item]);
+      } else {
+        pdfWriteBack.save(docId, [], [change.before.item || change.after.item]);
+      }
+    }
+  }
+
+  function commitAnnotation(id, item, linkId) {
+    const note = item && {
+      question: `${item.kind || 'Highlight'}: ${ellipsis(item.text, 70)}`,
+      summary: annotationSummary(item),
+    };
+    const change = annotationChange(annotations, projects, id, item, note, linkId, linkId && uid());
+    const paper = item || change.before.item;
+    if (!paper) return;
+    annotationHistory.record(paper.docId, change);
+    applyAnnotation(change, change.after);
+    if (linkId) {
+      setProjects((current) =>
+        current.map((project) =>
+          project.id === linkId
+            ? { ...project, paperIds: [...new Set([...(project.paperIds || []), paper.docId])] }
+            : project,
+        ),
+      );
+    }
+    setAnnotationDraft(null);
+  }
+
+  function replayAnnotation(action) {
+    const change = annotationHistory.step(docId, action);
+    if (change) applyAnnotation(change, action === 'undo' ? change.before : change.after);
+  }
+
+  const handleHistory = React.useEffectEvent(replayAnnotation);
+
   const startAnnotation = (kind = 'Highlight', passage = selection) => {
     if (!passage) {
       return;
@@ -2936,8 +3082,7 @@ export default function App() {
         id: uid(),
         createdAt: Date.now(),
       };
-      setAnnotations((current) => [...current, item]);
-      if (writePdfAnnotations) pdfWriteBack.save(docId, [item]);
+      commitAnnotation(item.id, item);
       clear();
       return;
     }
@@ -2981,88 +3126,49 @@ export default function App() {
     ) {
       item.text = item.note || item.kind;
     }
-    setAnnotations((current) => {
-      if (annotationDraft.id) {
-        return current.map((existing) => {
-          if (existing.id === item.id) {
-            return item;
-          } else {
-            return existing;
-          }
-        });
-      } else {
-        return [...current, item];
-      }
-    });
-    if (writePdfAnnotations && item.docId === docId) pdfWriteBack.save(docId, [item]);
-    setProjects((current) =>
-      current.map((project) => ({
-        ...project,
-        entries: (project.entries || []).map((entry) => {
-          if (entry.annotationId === item.id) {
-            return {
-              ...entry,
-              question: `${item.kind || 'Highlight'}: ${ellipsis(item.text, 70)}`,
-              summary: annotationSummary(item),
-            };
-          } else {
-            return entry;
-          }
-        }),
-      })),
-    );
-    if (annotationDraft.linkToProject) {
-      linkAnnotationToNotes(item);
-    }
-    setAnnotationDraft(null);
-  };
-  const linkAnnotationToNotes = (item) => {
-    const targetId = annotationProjectId || projectId;
-    if (!targetId) {
-      return;
-    }
-    const summary = annotationSummary(item);
-    setProjects((current) =>
-      current.map((project) => {
-        if (project.id === targetId) {
-          return {
-            ...project,
-            paperIds: [...new Set([...(project.paperIds || []), item.docId])],
-            entries: [
-              ...(project.entries || []).filter((entry) => entry.annotationId !== item.id),
-              {
-                id: uid(),
-                annotationId: item.id,
-                paperId: item.docId,
-                page: item.page,
-                question: `${item.kind || 'Highlight'}: ${ellipsis(item.text, 70)}`,
-                summary,
-              },
-            ],
-          };
-        } else {
-          return project;
-        }
-      }),
-    );
+    commitAnnotation(item.id, item, linkToProject ? annotationProjectId || projectId : undefined);
   };
   const hideAnnotationPreview = () => {
     clearTimeout(annotationHoverTimer.current);
     annotationHoverTimer.current = setTimeout(() => setHoveredAnnotation(null), 250);
+  };
+  const annotationAtPointer = (event) => {
+    const mark = event.target.closest?.('[data-annotation-id]');
+    const direct = mark && docAnnotations.find((item) => item.id === mark.dataset.annotationId);
+    if (direct) return { item: direct, bounds: mark.getBoundingClientRect() };
+    if (event.target.closest?.('.annotationLayer a')) return null;
+    const frame = event.target.closest?.('.pdf-page-frame');
+    if (!frame?.querySelector('.pdf-markup-layer')) return null;
+    const page = Number(frame.closest('[data-pdf-page]').dataset.pdfPage);
+    const box = frame.getBoundingClientRect();
+    if (!box.width || !box.height) return null;
+    const hit = annotationRectAt(
+      annotationsByPage[page] || [],
+      (event.clientX - box.left) / box.width,
+      (event.clientY - box.top) / box.height,
+    );
+    if (!hit) return null;
+    return {
+      item: hit.item,
+      bounds: {
+        left: box.left + hit.rect.x * box.width,
+        bottom: box.top + (hit.rect.y + hit.rect.h) * box.height,
+      },
+    };
   };
   const previewAnnotation = (event) => {
     if (!window.getSelection()?.isCollapsed) {
       setHoveredAnnotation(null);
       return;
     }
-    const mark = event.target.closest?.('[data-annotation-id]');
-    const item = annotations.find((entry) => entry.id === mark?.dataset.annotationId);
-    if (!item) {
-      hideAnnotationPreview();
+    const hit = annotationAtPointer(event);
+    if (!hit) {
+      if (hoveredAnnotation) hideAnnotationPreview();
       return;
     }
     clearTimeout(annotationHoverTimer.current);
-    const rect = mark.getBoundingClientRect();
+    const { item, bounds: rect } = hit;
+    if (hoveredAnnotation?.item.id === item.id) return;
     setHoveredAnnotation((current) => {
       if (current?.item.id === item.id) {
         return current;
@@ -4081,6 +4187,22 @@ export default function App() {
             >
               <ChevronDown size={14} /> Annotations <small>{docAnnotations.length}</small>
             </button>
+            <button
+              disabled={!annotationHistory.can(docId, 'undo')}
+              title="Undo annotation (Ctrl/⌘ Z)"
+              aria-label="Undo annotation"
+              onClick={() => replayAnnotation('undo')}
+            >
+              <Undo2 size={15} />
+            </button>
+            <button
+              disabled={!annotationHistory.can(docId, 'redo')}
+              title="Redo annotation (Ctrl/⌘ Shift Z)"
+              aria-label="Redo annotation"
+              onClick={() => replayAnnotation('redo')}
+            >
+              <Redo2 size={15} />
+            </button>
           </div>
           {sectionOpen('annotations') && renderDocAnnotations()}
         </div>
@@ -4502,7 +4624,7 @@ export default function App() {
               setHoveredAnnotation(null);
               handleReaderScroll(event);
             }}
-            onMouseOver={previewAnnotation}
+            onMouseMove={previewAnnotation}
             onMouseLeave={hideAnnotationPreview}
             onMouseUp={captureSelection}
             onKeyUp={captureSelection}
@@ -4510,8 +4632,7 @@ export default function App() {
               if (window.getSelection()?.toString()) {
                 return;
               }
-              const mark = event.target.closest?.('[data-annotation-id]');
-              const item = annotations.find((entry) => entry.id === mark?.dataset.annotationId);
+              const item = annotationAtPointer(event)?.item;
               if (item) {
                 setHoveredAnnotation(null);
                 setAnnotationProjectId(projectId || '');
@@ -4622,7 +4743,7 @@ export default function App() {
         {selection && showingDocument && (
           <div
             className="selection-popover"
-            style={{ left: selection.x, top: selection.y }}
+            ref={selectionMenuRef}
             onMouseDown={(e) => e.preventDefault()}
           >
             <div className="selection-popover-label">
@@ -4951,21 +5072,7 @@ export default function App() {
           locationLabel={locationLabel}
           onClose={() => setAnnotationDraft(null)}
           onSave={saveAnnotation}
-          onDelete={() => {
-            if (writePdfAnnotations && annotationDraft.docId === docId) {
-              pdfWriteBack.save(docId, [], [annotationDraft]);
-            }
-            setAnnotations((current) => current.filter((item) => item.id !== annotationDraft.id));
-            setProjects((current) =>
-              current.map((project) => ({
-                ...project,
-                entries: (project.entries || []).filter(
-                  (entry) => entry.annotationId !== annotationDraft.id,
-                ),
-              })),
-            );
-            setAnnotationDraft(null);
-          }}
+          onDelete={() => commitAnnotation(annotationDraft.id, null)}
         />
       )}
       {shortcutsOpen && (
@@ -4998,6 +5105,9 @@ export default function App() {
                 ['J / K', 'Next / previous page'],
                 ['/', 'Search this paper'],
                 ['H', 'Highlight selected text'],
+                ['Alt or Option + drag', 'Select precisely without snapping to words'],
+                ['Ctrl or ⌘ + Z', 'Undo annotation'],
+                ['Ctrl or ⌘ + Shift + Z', 'Redo annotation'],
                 ['N', 'New doubt'],
                 ['[ / ]', 'Toggle library / AI chat'],
                 ['Esc', 'Close a panel or dialog'],

@@ -38,7 +38,7 @@ The `.deb` package does not currently register an APT repository, so `sudo apt u
 
 - Open local PDFs, arXiv papers, webpages, and saved HTML files.
 - Select text to ask AI, highlight it, or add a comment and tags.
-- Use **Quick** for answers from the document or **Deep** for external research. Add an optional Exa key in **Settings → AI providers** (or set `EXA_API_KEY` for the local web server). Without it, broad web search uses Groq when configured. Exa is a search provider, so you still need an answer model.
+- Use **Quick** for document-only answers or **Deep** for external research. For web search without a paid search key, enter the base URL of a [SearXNG instance with JSON enabled](https://docs.searxng.org/dev/search_api.html) in **Settings → AI providers** (or set `SEARXNG_URL`). SearXNG takes priority over Exa. Without direct search results, PaperReader can use Groq search if configured. You still need an answer model.
 - Keep separate chats and ask questions across papers in a project.
 - Paste images or attach PDF pages to ask a vision-capable model.
 - Organize documents in projects and link folders from your computer.
