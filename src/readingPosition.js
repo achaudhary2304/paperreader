@@ -1,15 +1,24 @@
-// Store a fraction of the visible page so returning also works after a resize.
+// Page blocks are in document order. Binary search the live collection so each
+// scroll frame only measures a few pages, even in a long textbook.
+export function pageAt(root, y) {
+  if (!root) return null;
+  const pages = root.getElementsByClassName('pdf-page-block');
+  const blocks = pages.length ? pages : root.getElementsByClassName('article-section');
+  let low = 0;
+  let high = blocks.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    if (blocks[mid].getBoundingClientRect().bottom <= y) low = mid + 1;
+    else high = mid;
+  }
+  return blocks[low] || null;
+}
+
 export function captureReadingPosition(root) {
-  if (!root) {
-    return null;
-  }
+  if (!root) return null;
   const top = root.getBoundingClientRect().top;
-  const block = [...root.querySelectorAll('[data-pdf-page]')].find(
-    (element) => element.getBoundingClientRect().bottom > top,
-  );
-  if (!block) {
-    return null;
-  }
+  const block = pageAt(root, top);
+  if (!block) return null;
   const bounds = (block.querySelector('.pdf-page-frame') || block).getBoundingClientRect();
   return {
     page: Number(block.dataset.pdfPage),

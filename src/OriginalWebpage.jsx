@@ -7,15 +7,22 @@ export default function OriginalWebpage({
   annotations,
   onSelection,
   onAnnotation,
-  onHover,
+  onMarkChange,
 }) {
   const element = useRef(null);
   const callbacks = useRef({});
-  callbacks.current = { onSelection, onAnnotation, onHover };
+  callbacks.current = { onSelection, onAnnotation, onMarkChange };
   const annotationData = useMemo(
     () =>
       JSON.stringify(
-        annotations.map(({ id, text, color, anchor }) => ({ id, text, color, anchor })),
+        annotations.map(({ id, text, color, anchor, note, tags }) => ({
+          id,
+          text,
+          color,
+          anchor,
+          note,
+          tags,
+        })),
       ),
     [annotations],
   );
@@ -34,11 +41,9 @@ export default function OriginalWebpage({
         if (event.type === 'selection') {
           callbacks.current.onSelection(event);
         }
+        if (event.type === 'mark-change') callbacks.current.onMarkChange(event);
         if (event.type === 'annotation') {
-          callbacks.current.onAnnotation(event.id);
-        }
-        if (event.type === 'hover') {
-          callbacks.current.onHover(event);
+          callbacks.current.onAnnotation(event.id, event.ai);
         }
         if (event.type === 'error') {
           setError(event.error);

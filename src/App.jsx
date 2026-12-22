@@ -10,7 +10,8 @@ import { MODES } from './readerModes.js';
 import { zoomShortcut } from '../shared/zoomShortcut.js';
 import PanelHandle from './PanelHandle.jsx';
 import { getDefaultPrompt } from './defaultPrompts.js';
-import { captureReadingPosition } from './readingPosition.js';
+import { useReaderZoom } from './useReaderZoom.js';
+import { captureReadingPosition, pageAt } from './readingPosition.js';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Document, pdfjs } from 'react-pdf';
 import PdfPages from './PdfPages.jsx';
@@ -18,10 +19,23 @@ import { annotationRectAt } from './pdfAnnotationRects.js';
 import RichText from './RichText.jsx';
 import AnswerMessage from './AnswerMessage.jsx';
 import AnnotationEditor from './AnnotationEditor.jsx';
+import HighlightTools from './HighlightTools.jsx';
+import { selectionGeometry } from './highlightRange.js';
+import SelectionToolbar from './SelectionToolbar.jsx';
+import {
+  annotationQuestion,
+  clearDraft,
+  clearDocumentDrafts,
+  draftsFor,
+  draftKey,
+  highlightColor,
+} from './annotationDrafts.js';
 import ProjectNotesPanel from './ProjectNotesPanel.jsx';
+import PinnedRegion from './PinnedRegion.jsx';
 import PdfReferencePreview from './PdfReferencePreview.jsx';
 import CitationPreview from './CitationPreview.jsx';
 import ArticleReader from './ArticleReader.jsx';
+import ArticleShare from './ArticleShare.jsx';
 import OriginalWebpage from './OriginalWebpage.jsx';
 import { articleBlob, readArticle } from './articleFormat.js';
 import ProviderSettings, { BrowserProviderSettings } from './ProviderSettings.jsx';
@@ -287,8 +301,7 @@ export default function App() {
                 <button
                   className="annotation-edit"
                   onClick={() => {
-                    setAnnotationProjectId(projectId || '');
-                    setAnnotationDraft({ ...item });
+                    editMark(item);
                   }}
                   title="Edit annotation"
                   aria-label="Edit annotation"
@@ -301,7 +314,7 @@ export default function App() {
         </div>
       );
     }
-    return <p className="annotation-empty">Select text in the PDF to highlight or add a note.</p>;
+    return <p className="annotation-empty">Select text to highlight or add a note.</p>;
   };
 
   const getBackupBusy = () => {
@@ -415,7 +428,7 @@ export default function App() {
 
   const getAnswerDepthDeepTitle = () => {
     if (researchModeRequiresDeep())
-      return 'This mode includes external research. Choose Explain for document-only answers.';
+      return 'This mode includes external research. Choose Ask AI for document-only answers.';
     if (answerDepth === 'deep') {
       return 'Deep research enabled. Click for document-only answers.';
     }
@@ -678,6 +691,7 @@ export default function App() {
   const [annotations, setAnnotations] = useState(() => readJSON('paperlens:annotations', []));
   const [annotationHistory] = useState(createAnnotationHistory);
   const [annotationDraft, setAnnotationDraft] = useState(null);
+  const [showAnnotationAI, setShowAnnotationAI] = useState(false);
   const [readerControlsHidden, setReaderControlsHidden] = useState(() =>
     readJSON('paperlens:readerControlsHidden', false),
   );
@@ -692,6 +706,9 @@ export default function App() {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [askProject, setAskProject] = useState(false);
   const [hoveredAnnotation, setHoveredAnnotation] = useState(null);
+  const [activeMark, setActiveMark] = useState(null);
+  const closeMark = useCallback(() => setActiveMark(null), []);
+
   const annotationHoverTimer = useRef(null);
   useEffect(() => () => clearTimeout(annotationHoverTimer.current), []);
   const [backupBusy, setBackupBusy] = useState(false);
@@ -706,6 +723,22 @@ export default function App() {
   const [regionMode, setRegionMode] = useState(false);
   const [regionDrag, setRegionDrag] = useState(null);
   const regionStart = useRef(null);
+  const [pins, setPins] = useState([]);
+  function pinRegion(item) {
+    const rect = item.rects[0];
+    const width = Math.min(440, window.innerWidth * 0.42);
+    const height = Math.min(520, Math.max(250, 50 + (width * pageRatio * rect.h) / rect.w));
+    const offset = (pins.filter((pin) => pin.docId === item.docId).length % 6) * 28;
+    const bounds = {
+      current: { width, height, left: window.innerWidth - width - 18 - offset, top: 92 + offset },
+    };
+    setPins((current) => [
+      ...current,
+      { id: uid(), docId: item.docId, page: item.page, rect, bounds },
+    ]);
+    setAnnotationDraft(null);
+  }
+
   const [draftSelection, setDraftSelection] = useState(
     () => readJSON('paperlens:reading', {})[docId]?.draftSelection || null,
   );
@@ -813,46 +846,6 @@ export default function App() {
   const loadingImages = useRef(new Set());
   const backupInput = useRef(null);
   const readerRef = useRef(null);
-  const zoomAnchor = useRef(null);
-  const rememberReaderPosition = useCallback(() => {
-    const root = readerRef.current;
-    const top = root?.getBoundingClientRect().top;
-    const anchor =
-      root &&
-      [...root.querySelectorAll('[data-pdf-page]')].find(
-        (element) => element.getBoundingClientRect().bottom > top,
-      );
-    if (anchor) {
-      const rect = anchor.getBoundingClientRect();
-      zoomAnchor.current = {
-        page: anchor.dataset.pdfPage,
-        fraction: (top - rect.top) / rect.height,
-      };
-    }
-  }, []);
-  const changeZoom = useCallback(
-    (direction) => {
-      rememberReaderPosition();
-      setZoom((value) => {
-        if (direction === 0) {
-          return 1;
-        } else {
-          return Math.max(0.5, Math.min(3, +(value + direction * 0.1).toFixed(2)));
-        }
-      });
-    },
-    [rememberReaderPosition],
-  );
-  useLayoutEffect(() => {
-    const root = readerRef.current;
-    const anchor = zoomAnchor.current;
-    zoomAnchor.current = null;
-    const element = anchor && root?.querySelector(`[data-pdf-page="${anchor.page}"]`);
-    if (element) {
-      const rect = element.getBoundingClientRect();
-      root.scrollTop += rect.top - root.getBoundingClientRect().top + anchor.fraction * rect.height;
-    }
-  }, [zoom, pageWidth]);
   const textareaRef = useRef(null);
   const conversationRef = useRef(null);
   const paperTextCache = useRef(new Map());
@@ -891,6 +884,15 @@ export default function App() {
         .sort((a, b) => a.page - b.page || a.createdAt - b.createdAt),
     [annotations, docId],
   );
+  const unfinished = useMemo(
+    () =>
+      annotationDraft
+        ? []
+        : draftsFor(docId).filter(
+            ({ item }) => !item.id || docAnnotations.some((a) => a.id === item.id),
+          ),
+    [docId, annotationDraft, docAnnotations],
+  );
   const annotationsByPage = useMemo(
     () =>
       annotations
@@ -925,32 +927,16 @@ export default function App() {
   );
   const browsingLibrary = workspaceView === 'library' && !zenMode;
   const showingHome = !browsingLibrary && (!hasActiveDoc || workspaceView === 'home');
+  useEffect(closeMark, [docId, zoom, pageWidth, originalView, docAnnotations, closeMark]);
   const showingDocument = !browsingLibrary && !showingHome;
-  useEffect(() => {
-    const reader = readerRef.current;
-    if (!showingDocument || !reader) return;
-    let accumulated = 0;
-    let lastEvent = 0;
-    const zoomFromTouchpad = (event) => {
-      // Chromium delivers touchpad pinch as a Ctrl-modified wheel event.
-      if (!event.ctrlKey || !event.deltaY || !event.cancelable) return;
-      event.preventDefault();
-      if (event.timeStamp - lastEvent > 180) accumulated = 0;
-      lastEvent = event.timeStamp;
-      if (event.deltaMode !== 0) {
-        changeZoom(-Math.sign(event.deltaY));
-        return;
-      }
-      if (Math.sign(accumulated) !== Math.sign(event.deltaY)) accumulated = 0;
-      accumulated += event.deltaY;
-      if (Math.abs(accumulated) >= 16) {
-        changeZoom(-Math.sign(accumulated));
-        accumulated = 0;
-      }
-    };
-    reader.addEventListener('wheel', zoomFromTouchpad, { passive: false });
-    return () => reader.removeEventListener('wheel', zoomFromTouchpad);
-  }, [showingDocument, changeZoom]);
+  const { rememberReaderPosition, changeZoom } = useReaderZoom(
+    readerRef,
+    zoom,
+    setZoom,
+    pageWidth,
+    docId,
+    showingDocument && !originalView,
+  );
   let visibleTree = leftOpen;
   if (browsingLibrary) {
     visibleTree = browseTreeOpen;
@@ -959,10 +945,21 @@ export default function App() {
   if (browsingLibrary) {
     libraryWorkspaceClass = ' browsing-library';
   }
+  const [editorFallback, setEditorFallback] = useState(false);
+  useEffect(() => {
+    if (!annotationDraft) setEditorFallback(false);
+  }, [annotationDraft]);
+  const nativeEditor = Boolean(
+    originalView &&
+    annotationDraft &&
+    annotationDraft.docId === docId &&
+    !editorFallback &&
+    window.paperlensDesktop?.editWebpageNote,
+  );
   const webpageHidden = Boolean(
     !showingDocument ||
     settingsOpen ||
-    annotationDraft ||
+    (annotationDraft && !nativeEditor) ||
     addPaperOpen ||
     projectModalOpen ||
     manageProjectId ||
@@ -1370,6 +1367,9 @@ export default function App() {
         setTimeout(() => document.querySelector('.paper-find input')?.focus(), 0);
       }
       if (event.key === 'Escape') {
+        setRegionMode(false);
+        setRegionDrag(null);
+        regionStart.current = null;
         setAnswerSelection(null);
         setZenMode(false);
         setSelection(null);
@@ -1401,21 +1401,23 @@ export default function App() {
           setPaperSearchOpen(true);
           setTimeout(() => document.querySelector('.paper-find input')?.focus(), 0);
         },
-        n: () => startBlank('explain'),
-        h: () => startAnnotation('Highlight'),
+        n: () => (selection ? handleSelectionShortcut('Comment') : startBlank('explain')),
+        h: () => handleSelectionShortcut('Highlight'),
         '[': () => setLeftOpen((open) => !open),
         ']': () => setSidebarOpen((open) => !open),
         z: () => setZenMode((active) => !active),
         '?': () => setShortcutsOpen(true),
       };
-      if (actions[event.key]) {
+      const shortcut = event.key.toLowerCase();
+      if (Object.hasOwn(actions, shortcut)) {
         event.preventDefault();
-        actions[event.key]();
+        if (!event.repeat || !['n', 'h'].includes(shortcut)) actions[shortcut]();
       }
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
   }, [
+    changeZoom,
     importBusy,
     page,
     pages,
@@ -2107,8 +2109,13 @@ export default function App() {
       const gap = 10;
       const maxLeft = window.innerWidth - width - gap;
       const maxTop = window.innerHeight - height - gap;
-      let left = rect.left;
-      let top = rect.bottom + gap;
+      const backward = selected.direction === 'backward';
+      const endpoint = range.cloneRange();
+      endpoint.collapse(backward);
+      const focus = endpoint.getClientRects()[0];
+      let left = (focus?.left ?? (backward ? rect.left : rect.right)) - width / 2;
+      let top =
+        backward && rect.top >= height + 2 * gap ? rect.top - height - gap : rect.bottom + gap;
       if (top > maxTop) {
         const above = rect.top - height - gap;
         if (above >= gap) {
@@ -2165,44 +2172,10 @@ export default function App() {
       const start = range.startContainer;
       const pageElement = start.parentElement?.closest('[data-pdf-page]');
       const sourcePage = Number(pageElement?.dataset.pdfPage) || page;
-      const startSpan = start.parentElement?.closest('.react-pdf__Page__textContent > span');
-      let anchorSpanIndex;
-      if (startSpan && pageElement) {
-        anchorSpanIndex = [
-          ...pageElement.querySelectorAll('.react-pdf__Page__textContent > span'),
-        ].indexOf(startSpan);
-      } else {
-        anchorSpanIndex = -1;
-      }
-      const pdfPage = pageElement?.querySelector('.react-pdf__Page, .article-section-content');
-      const box = pdfPage?.getBoundingClientRect();
-      let rects;
-      if (box) {
-        rects = [...range.getClientRects()]
-          .filter(
-            (part) =>
-              part.width > 1 &&
-              part.height > 1 &&
-              part.left >= box.left - 2 &&
-              part.right <= box.right + 2 &&
-              part.top >= box.top - 2 &&
-              part.bottom <= box.bottom + 2,
-          )
-          .map((part) => ({
-            x: (part.left - box.left) / box.width,
-            y: (part.top - box.top) / box.height,
-            w: part.width / box.width,
-            h: part.height / box.height,
-          }));
-      } else {
-        rects = [];
-      }
       setSelection({
         text: text.slice(0, 1800),
         page: sourcePage,
-        anchorSpanIndex,
-        anchorCharOffset: range.startOffset,
-        rects,
+        ...selectionGeometry(range, pageElement),
       });
     },
     [page, regionMode],
@@ -2292,6 +2265,7 @@ export default function App() {
     }
     event.preventDefault();
     window.getSelection()?.removeAllRanges();
+    event.currentTarget.setPointerCapture(event.pointerId);
     regionStart.current = {
       bounds,
       page: Number(pageBlock.dataset.pdfPage),
@@ -2335,6 +2309,7 @@ export default function App() {
     if (right - x < 8 || bottom - y < 8) {
       return;
     }
+    setShowAnnotationAI(false);
     setAnnotationDraft({
       docId,
       page: start.page,
@@ -2348,7 +2323,7 @@ export default function App() {
         },
       ],
       note: '',
-      color: 'yellow',
+      color: highlightColor(),
       kind: 'Region',
       tags: [],
     });
@@ -2889,26 +2864,27 @@ export default function App() {
     }
   };
 
-  const selectWebpagePassage = ({ text, anchor }) => {
+  const selectWebpagePassage = ({ text, anchor, action }) => {
     const normalize = (value) => value.toLowerCase().replace(/\s+/g, ' ').trim();
     const section = article.sections.find((section) =>
       normalize(section.text).includes(normalize(text).slice(0, 120)),
     );
-    setDraftSelection({ text, page: section?.page || page, anchor, native: true });
-    setThreadId(null);
-    setMode('explain');
-    setComposer(getDefaultPrompt('explain', defaultPrompts));
-    setSidebarOpen(true);
-    setZenMode(false);
-    setSelection(null);
+    const passage = { text, page: section?.page || page, anchor, native: true };
+    if (action === 'highlight' || action === 'annotate') {
+      startAnnotation(action === 'highlight' ? 'Highlight' : 'Comment', passage);
+    } else if (action === 'ask' || Object.hasOwn(MODES, action)) {
+      startMode(action, passage);
+    }
   };
 
-  const startMode = (selectedMode) => {
-    setDraftSelection(selection);
+  const startMode = (action, passage = selection, question) => {
+    const selectedMode = action === 'ask' ? 'explain' : action;
+    const prompt = question ?? getDefaultPrompt(selectedMode, defaultPrompts);
+    setDraftSelection(passage);
     setMode(selectedMode);
     if (selectedMode === 'search' || selectedMode === 'literature') setAnswerDepth('deep');
     setThreadId(null);
-    setComposer(getDefaultPrompt(selectedMode, defaultPrompts));
+    setComposer(prompt);
     setZenMode(false);
     setSidebarOpen(true);
     setSelection(null);
@@ -2916,7 +2892,9 @@ export default function App() {
     window.getSelection()?.removeAllRanges();
     setTimeout(() => {
       textareaRef.current?.focus();
-      textareaRef.current?.select();
+      if (question !== undefined)
+        textareaRef.current?.setSelectionRange(prompt.length, prompt.length);
+      else textareaRef.current?.select();
     }, 30);
   };
   const startBlank = (selectedMode) => {
@@ -2994,7 +2972,9 @@ export default function App() {
       })),
     );
     setThreads((current) => current.filter((thread) => thread.docId !== id));
+    setPins((items) => items.filter((pin) => pin.docId !== id));
     annotationHistory.clear(id);
+    clearDocumentDrafts(id);
     setAnnotations((current) => current.filter((item) => item.docId !== id));
     const remaining = openTabs.filter((tab) => tab !== id);
     if (docId === id) {
@@ -3032,6 +3012,7 @@ export default function App() {
     const change = annotationChange(annotations, projects, id, item, note, linkId, linkId && uid());
     const paper = item || change.before.item;
     if (!paper) return;
+    if (!item) clearDraft(paper);
     annotationHistory.record(paper.docId, change);
     applyAnnotation(change, change.after);
     if (linkId) {
@@ -3053,6 +3034,23 @@ export default function App() {
 
   const handleHistory = React.useEffectEvent(replayAnnotation);
 
+  const handleSelectionShortcut = React.useEffectEvent((kind) => startAnnotation(kind));
+  function editMark(item, ai = false) {
+    closeMark();
+    clearTimeout(annotationHoverTimer.current);
+    setHoveredAnnotation(null);
+    setSelection(null);
+    window.getSelection()?.removeAllRanges();
+    setShowAnnotationAI(ai);
+    setAnnotationProjectId(projectId || '');
+    setAnnotationDraft({ ...item });
+  }
+  function editAtPointer(event, ai) {
+    const item = annotationAtPointer(event)?.item;
+    if (!item) return;
+    event.preventDefault();
+    editMark(item, ai);
+  }
   const startAnnotation = (kind = 'Highlight', passage = selection) => {
     if (!passage) {
       return;
@@ -3060,7 +3058,7 @@ export default function App() {
     const selected = passage;
     const clear = () => {
       setSelection(null);
-      if (passage.native) {
+      if (passage.native && passage === draftSelection) {
         setDraftSelection(null);
         setComposer('');
       }
@@ -3072,11 +3070,12 @@ export default function App() {
         anchor: selected.anchor,
         text: selected.text,
         page: selected.page,
+        textBounds: selected.textBounds,
         anchorSpanIndex: selected.anchorSpanIndex,
         anchorCharOffset: selected.anchorCharOffset,
         rects: selected.rects || [],
         note: '',
-        color: 'yellow',
+        color: highlightColor(),
         kind: 'Highlight',
         tags: [],
         id: uid(),
@@ -3086,24 +3085,34 @@ export default function App() {
       clear();
       return;
     }
+    setShowAnnotationAI(false);
     setAnnotationDraft({
       docId,
       anchor: selected.anchor,
       text: selected.text,
       page: selected.page,
+      textBounds: selected.textBounds,
       anchorSpanIndex: selected.anchorSpanIndex,
       anchorCharOffset: selected.anchorCharOffset,
       rects: selected.rects || [],
       note: '',
-      color: 'yellow',
+      color: highlightColor(),
       kind,
       tags: [],
     });
     setAnnotationProjectId(projectId || '');
     clear();
   };
-  const saveAnnotation = (event) => {
-    event.preventDefault();
+  function askAboutNote(action, note) {
+    const { text, page, anchor, rects, anchorSpanIndex, anchorCharOffset } = annotationDraft;
+    setAnnotationDraft(null);
+    startMode(
+      'ask',
+      { text, page, anchor, rects, anchorSpanIndex, anchorCharOffset },
+      annotationQuestion(action, note),
+    );
+  }
+  function saveDraft(annotationDraft, annotationProjectId) {
     if (!annotationDraft?.text.trim()) {
       return;
     }
@@ -3127,7 +3136,40 @@ export default function App() {
       item.text = item.note || item.kind;
     }
     commitAnnotation(item.id, item, linkToProject ? annotationProjectId || projectId : undefined);
-  };
+    clearDraft(annotationDraft);
+    localStorage.setItem('paperlens:highlightColor', item.color);
+  }
+  const finishWebNote = React.useEffectEvent((result) => {
+    if (result.action === 'fallback') setEditorFallback(true);
+    else if (result.action === 'ask') askAboutNote(result.mode, result.note);
+    else if (result.action === 'delete' && annotationDraft.id)
+      commitAnnotation(annotationDraft.id, null);
+    else if (result.action === 'save') {
+      const { note, color, tagsText, linkToProject, project } = result;
+      saveDraft({ ...annotationDraft, note, color, tagsText, linkToProject }, project);
+    } else setAnnotationDraft(null);
+  });
+  useEffect(() => {
+    if (!nativeEditor) return;
+    let active = true;
+    window.paperlensDesktop
+      .editWebpageNote({
+        initial: annotationDraft,
+        showAI: showAnnotationAI,
+        projectId: annotationProjectId,
+        projects: projects.map(({ id, name }) => ({ id, name })),
+      })
+      .then((result) => {
+        if (active) finishWebNote(result);
+      })
+      .catch(() => {
+        if (active) setEditorFallback(true);
+      });
+    return () => {
+      active = false;
+      window.paperlensDesktop.editWebpageNote(null).catch(() => {});
+    };
+  }, [nativeEditor, annotationDraft]);
   const hideAnnotationPreview = () => {
     clearTimeout(annotationHoverTimer.current);
     annotationHoverTimer.current = setTimeout(() => setHoveredAnnotation(null), 250);
@@ -3156,7 +3198,21 @@ export default function App() {
       },
     };
   };
+  function selectMark(event) {
+    if (regionMode || event.detail > 1 || !window.getSelection()?.isCollapsed) return;
+    const id = event.target.closest?.('[data-note-id]')?.dataset.noteId;
+    if (id) {
+      const item = docAnnotations.find((a) => a.id === id);
+      if (item) editMark(item);
+      return;
+    }
+    const item = annotationAtPointer(event)?.item;
+    if (!item || item.embedded || item.kind === 'Region' || event.target.closest('a')) return;
+    setHoveredAnnotation(null);
+    setActiveMark(item);
+  }
   const previewAnnotation = (event) => {
+    if (activeMark || annotationDraft || regionMode || event.buttons) return;
     if (!window.getSelection()?.isCollapsed) {
       setHoveredAnnotation(null);
       return;
@@ -3517,12 +3573,8 @@ export default function App() {
         return;
       }
       const line = root.getBoundingClientRect().top + Math.min(180, root.clientHeight * 0.3);
-      const blocks = [...root.querySelectorAll('[data-pdf-page]')];
-      const active = blocks.find((block) => {
-        const bounds = block.getBoundingClientRect();
-        return bounds.top <= line && bounds.bottom > line;
-      });
-      if (active) {
+      const active = pageAt(root, line);
+      if (active && active.getBoundingClientRect().top <= line) {
         setPage(Number(active.dataset.pdfPage));
       }
       const position = captureReadingPosition(root);
@@ -3635,27 +3687,15 @@ export default function App() {
           hidden={webpageHidden}
           annotations={docAnnotations}
           onSelection={selectWebpagePassage}
-          onAnnotation={(id) => {
-            const item = docAnnotations.find((item) => item.id === id);
-            if (item) {
-              setHoveredAnnotation(null);
-              setAnnotationProjectId(projectId || '');
-              setAnnotationDraft({ ...item });
-            }
+          onMarkChange={({ id, color, text, anchor }) => {
+            const item = docAnnotations.find((a) => a.id === id);
+            if (!item) return;
+            const changes = color ? { color } : { text, anchor, rects: [] };
+            commitAnnotation(id, { ...item, ...changes, edited: true });
           }}
-          onHover={(event) => {
-            const item = docAnnotations.find((item) => item.id === event.id);
-            if (!item) {
-              hideAnnotationPreview();
-              return;
-            }
-            clearTimeout(annotationHoverTimer.current);
-            setSidebarOpen(true);
-            setHoveredAnnotation({
-              item,
-              left: Math.max(12, window.innerWidth - 320),
-              top: Math.min(window.innerHeight - 200, event.y + 8),
-            });
+          onAnnotation={(id, ai) => {
+            const item = docAnnotations.find((item) => item.id === id);
+            if (item) editMark(item, ai);
           }}
         />
       );
@@ -3796,10 +3836,7 @@ export default function App() {
           }}
         >
           <div className="thread-top">
-            <span className={`mode-badge ${MODES[activeThread.mode]?.color}`}>
-              {React.createElement(MODES[activeThread.mode]?.icon || Sparkles, { size: 13 })}
-              {MODES[activeThread.mode]?.short}
-            </span>
+            <span className="mode-badge">{MODES[activeThread.mode]?.short}</span>
             <span>
               {locationLabel} {activeThread.page}
             </span>
@@ -3814,9 +3851,7 @@ export default function App() {
                 SELECTED PASSAGE · {locationLabel.toUpperCase()} {activeThread.page}
               </span>
               <p>“{activeThread.selection}”</p>
-              <span className="jump">
-                Jump to source <ArrowRight size={13} />
-              </span>
+              <span className="jump">Jump to source</span>
             </button>
           )}
           <div className="messages">
@@ -3848,7 +3883,6 @@ export default function App() {
                   <AnswerMessage
                     key={message.id}
                     message={message}
-                    mode={MODES[activeThread.mode]}
                     models={availableAnswerModels}
                     documents={docs}
                     activeDoc={activeDoc}
@@ -3883,9 +3917,6 @@ export default function App() {
             )}
             {activeThread.busy && (
               <div className="thinking">
-                <span className="thinking-icon">
-                  <Sparkles size={16} />
-                </span>
                 <div>
                   <strong>{activeThread.stage || 'Preparing answer'}</strong>
                   <span>You can stop this request at any time.</span>
@@ -3912,10 +3943,7 @@ export default function App() {
         {draftSelection && (
           <div className="draft-selection">
             <div className="draft-heading">
-              <span className={`mode-badge ${MODES[mode].color}`}>
-                {React.createElement(MODES[mode].icon, { size: 13 })}
-                {MODES[mode].short}
-              </span>
+              <span className="mode-badge">{MODES[mode].short}</span>
               <button
                 className="icon-button"
                 title="Clear selection"
@@ -3934,11 +3962,9 @@ export default function App() {
             {draftSelection.native && (
               <div className="draft-annotation-actions">
                 <button onClick={() => startAnnotation('Highlight', draftSelection)}>
-                  <Highlighter size={14} /> Highlight
+                  Highlight
                 </button>
-                <button onClick={() => startAnnotation('Comment', draftSelection)}>
-                  <StickyNote size={14} /> Annotate
-                </button>
+                <button onClick={() => startAnnotation('Comment', draftSelection)}>Annotate</button>
               </div>
             )}
             <h3>Ask your own question</h3>
@@ -4204,6 +4230,15 @@ export default function App() {
               <Redo2 size={15} />
             </button>
           </div>
+          {unfinished.map(({ item }) => (
+            <button
+              key={draftKey(item)}
+              className="annotation-resume"
+              onClick={() => editMark(docAnnotations.find((a) => a.id === item.id) || item)}
+            >
+              Resume draft · {ellipsis(item.note || item.text, 38)}
+            </button>
+          ))}
           {sectionOpen('annotations') && renderDocAnnotations()}
         </div>
         <div className="library-backup">
@@ -4448,7 +4483,7 @@ export default function App() {
                   <button
                     hidden={isArticle}
                     className={`tool-icon ${getRegionModeClassName()}`}
-                    title="Draw a box around a figure or table"
+                    title="Draw a box to pin or annotate a figure, table or equation"
                     onClick={() => {
                       setRegionMode((value) => !value);
                       setSelection(null);
@@ -4473,6 +4508,14 @@ export default function App() {
                   >
                     <Keyboard size={18} />
                   </button>
+                  {isArticle && article && (
+                    <ArticleShare
+                      key={docId}
+                      article={article}
+                      annotations={docAnnotations}
+                      download={downloadBlob}
+                    />
+                  )}
                   <button className="tool-icon" title={getIsArticleTitle()} onClick={download}>
                     <ArrowDownToLine size={18} />
                   </button>
@@ -4620,25 +4663,22 @@ export default function App() {
             onPointerDown={startRegion}
             onPointerMove={moveRegion}
             onPointerUp={finishRegion}
+            onPointerCancel={() => {
+              regionStart.current = null;
+              setRegionDrag(null);
+            }}
             onScroll={(event) => {
               setHoveredAnnotation(null);
+              closeMark();
               handleReaderScroll(event);
             }}
+            onClick={selectMark}
             onMouseMove={previewAnnotation}
             onMouseLeave={hideAnnotationPreview}
             onMouseUp={captureSelection}
             onKeyUp={captureSelection}
-            onClick={(event) => {
-              if (window.getSelection()?.toString()) {
-                return;
-              }
-              const item = annotationAtPointer(event)?.item;
-              if (item) {
-                setHoveredAnnotation(null);
-                setAnnotationProjectId(projectId || '');
-                setAnnotationDraft({ ...item });
-              }
-            }}
+            onDoubleClick={(event) => editAtPointer(event, false)}
+            onContextMenu={(event) => editAtPointer(event, true)}
           >
             {writePdfAnnotations && writePdfError && (
               <div className="reader-error" role="alert">
@@ -4713,6 +4753,17 @@ export default function App() {
             />
           )}
         </div>
+        {activeMark && !selection && !annotationDraft && showingDocument && !originalView && (
+          <HighlightTools
+            item={activeMark}
+            readerRef={readerRef}
+            onClose={closeMark}
+            onChange={(item) => {
+              closeMark();
+              commitAnnotation(item.id, item);
+            }}
+          />
+        )}
         {hoveredAnnotation && !annotationDraft && showingDocument && (
           <div
             className={`annotation-preview annotation-${hoveredAnnotation.item.color}`}
@@ -4728,9 +4779,7 @@ export default function App() {
             onFocus={() => clearTimeout(annotationHoverTimer.current)}
             onBlur={hideAnnotationPreview}
             onClick={() => {
-              setAnnotationProjectId(projectId || '');
-              setAnnotationDraft({ ...hoveredAnnotation.item });
-              setHoveredAnnotation(null);
+              editMark(hoveredAnnotation.item);
             }}
           >
             <strong>
@@ -4741,49 +4790,14 @@ export default function App() {
           </div>
         )}
         {selection && showingDocument && (
-          <div
-            className="selection-popover"
-            ref={selectionMenuRef}
-            onMouseDown={(e) => e.preventDefault()}
-          >
-            <div className="selection-popover-label">
-              <Highlighter size={14} /> Selected passage{' '}
-              <button onClick={() => setSelection(null)}>
-                <X size={13} />
-              </button>
-            </div>
-            <div className="selection-actions">
-              {Object.entries(MODES).map(([name, item]) => {
-                const Icon = item.icon;
-                return (
-                  <button key={name} onClick={() => startMode(name)} title={item.hint}>
-                    <span className={item.color}>
-                      <Icon size={15} />
-                    </span>
-                    {item.short}
-                  </button>
-                );
-              })}
-              <button
-                onClick={() => startAnnotation('Highlight')}
-                title="Highlight selected passage"
-              >
-                <span className="yellow">
-                  <Highlighter size={15} />
-                </span>
-                Highlight
-              </button>
-              <button
-                onClick={() => startAnnotation('Comment')}
-                title="Highlight the passage and add a comment"
-              >
-                <span className="blue">
-                  <StickyNote size={15} />
-                </span>
-                Annotate
-              </button>
-            </div>
-          </div>
+          <SelectionToolbar
+            key={JSON.stringify([selection.page, selection.text])}
+            menuRef={selectionMenuRef}
+            pageWidth={isArticle ? Math.min(pageWidth, 850) : pageWidth}
+            zoom={zoom}
+            onMode={startMode}
+            onAnnotate={startAnnotation}
+          />
         )}
       </main>
 
@@ -4832,16 +4846,11 @@ export default function App() {
             <div className="composer-top">
               <button
                 className="mode-select"
+                title="Choose chat mode"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((o) => !o)}
               >
-                <span className={MODES[activeThread?.mode || mode]?.color}>
-                  {React.createElement(MODES[activeThread?.mode || mode]?.icon || Sparkles, {
-                    size: 14,
-                  })}
-                </span>
                 {MODES[activeThread?.mode || mode]?.short}
-                <ChevronDown size={13} />
               </button>
               <button
                 type="button"
@@ -4864,13 +4873,12 @@ export default function App() {
               </button>
               {activeThread && (
                 <button className="new-thread-link" onClick={() => startBlank(mode)}>
-                  <Plus size={13} /> New doubt
+                  New doubt
                 </button>
               )}
               {menuOpen && (
                 <div className="mode-menu">
                   {Object.entries(MODES).map(([name, item]) => {
-                    const Icon = item.icon;
                     return (
                       <button
                         key={name}
@@ -4886,9 +4894,6 @@ export default function App() {
                           }
                         }}
                       >
-                        <span className={item.color}>
-                          <Icon size={15} />
-                        </span>
                         <span>
                           <strong>{item.label}</strong>
                           <small>{item.hint}</small>
@@ -5062,16 +5067,32 @@ export default function App() {
         />
       )}
 
-      {annotationDraft && (
+      {showingDocument &&
+        !isArticle &&
+        pdf &&
+        pins
+          .filter((pin) => pin.docId === docId)
+          .map((pin) => (
+            <PinnedRegion
+              key={pin.id}
+              pin={pin}
+              pdf={pdf}
+              onClose={() => setPins((items) => items.filter((p) => p.id !== pin.id))}
+            />
+          ))}
+      {annotationDraft && !nativeEditor && (
         <AnnotationEditor
+          readerRef={readerRef}
           annotationDraft={annotationDraft}
-          onChange={setAnnotationDraft}
+          key={draftKey(annotationDraft)}
+          showAI={showAnnotationAI}
+          onAsk={askAboutNote}
+          onPin={pinRegion}
           projects={projects}
           annotationProjectId={annotationProjectId}
-          onProjectChange={setAnnotationProjectId}
           locationLabel={locationLabel}
           onClose={() => setAnnotationDraft(null)}
-          onSave={saveAnnotation}
+          onSave={saveDraft}
           onDelete={() => commitAnnotation(annotationDraft.id, null)}
         />
       )}
@@ -5105,10 +5126,12 @@ export default function App() {
                 ['J / K', 'Next / previous page'],
                 ['/', 'Search this paper'],
                 ['H', 'Highlight selected text'],
+                ['Double-click', 'Edit a highlight'],
+                ['Right-click', 'Ask AI about a highlight'],
                 ['Alt or Option + drag', 'Select precisely without snapping to words'],
                 ['Ctrl or ⌘ + Z', 'Undo annotation'],
                 ['Ctrl or ⌘ + Shift + Z', 'Redo annotation'],
-                ['N', 'New doubt'],
+                ['N', 'Annotate selection or start a new doubt'],
                 ['[ / ]', 'Toggle library / AI chat'],
                 ['Esc', 'Close a panel or dialog'],
                 ['?', 'Show shortcuts'],

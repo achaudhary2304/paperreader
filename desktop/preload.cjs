@@ -1,6 +1,8 @@
 const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('paperlensDesktop', {
+  copyArticle: (text) => ipcRenderer.invoke('reader:copy-article', text),
+  editWebpageNote: (data) => ipcRenderer.invoke('webpage:edit-note', data),
   setWebpageAnnotations: (payload) => ipcRenderer.invoke('webpage:annotations', payload),
   showWebpage: (options) => ipcRenderer.invoke('webpage:show', options),
   hideWebpage: () => ipcRenderer.invoke('webpage:hide'),

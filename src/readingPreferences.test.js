@@ -24,12 +24,12 @@ test('reading position uses the first visible page and a resize-independent offs
   });
   const root = {
     getBoundingClientRect: () => ({ top: 100 }),
-    querySelectorAll: () => [block(1, -1000, 1000), block(2, -400, 1000)],
+    getElementsByClassName: () => [block(1, -1000, 1000), block(2, -400, 1000)],
   };
   assert.deepEqual(captureReadingPosition(root), { page: 2, yRatio: 0.5 });
-  root.querySelectorAll = () => [block(3, 120, 1000)];
+  root.getElementsByClassName = () => [block(3, 120, 1000)];
   assert.deepEqual(captureReadingPosition(root), { page: 3, yRatio: 0 });
-  root.querySelectorAll = () => [];
+  root.getElementsByClassName = () => [];
   assert.equal(captureReadingPosition(root), null);
   assert.equal(captureReadingPosition(null), null);
 });

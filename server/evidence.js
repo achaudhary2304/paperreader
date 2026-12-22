@@ -1,9 +1,11 @@
-const words = (value) =>
-  new Set(
-    (value.toLowerCase().match(/[a-z]{3,}|\d+(?:\.\d+)?/g) || []).filter(
-      (word) => !['the', 'and', 'this', 'that', 'with', 'from', 'paper', 'page'].includes(word),
-    ),
-  );
+import { topicTerms } from './searchQuery.js';
+
+function words(value) {
+  return new Set([
+    ...topicTerms(value).filter((word) => word !== 'page'),
+    ...(value.match(/\b\d+(?:\.\d+)?\b/g) || []),
+  ]);
+}
 
 function bestQuote(text, claim) {
   const getMatch = () => {
@@ -27,7 +29,7 @@ function bestQuote(text, claim) {
         return chosen;
       }
     },
-    { line: lines[0] || '', score: -1 },
+    { line: '', score: 0 },
   ).line;
   if (best.length <= 300) {
     return best;
@@ -48,16 +50,22 @@ export function answerEvidence(answer, pages) {
     if (!source) {
       continue;
     }
-    const claim = answer.slice(
-      Math.max(0, answer.lastIndexOf('.', match.index - 2) + 1),
-      match.index,
-    );
+    // Keep the same claim for adjacent citations and ignore citation page numbers.
+    const claim = answer
+      .slice(0, match.index)
+      .replace(/\[(?:Paper|P\d+) p\. \d+\]/g, '')
+      .trim()
+      .replace(/[.!?]+$/, '')
+      .split(/[.!?]\s+|\n/)
+      .at(-1);
+    const quote = bestQuote(source.text, claim);
+    if (!quote) continue;
     found.push({
       label,
       page,
       docId: source.docId || '',
       title: source.title || '',
-      quote: bestQuote(source.text, claim),
+      quote,
     });
   }
   return found;

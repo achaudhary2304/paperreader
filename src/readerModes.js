@@ -3,11 +3,11 @@ import { Sparkles, Lightbulb, Sigma, LibraryBig, Search } from 'lucide-react';
 // Available reading actions; editable starting questions live in defaultPrompts.js.
 export const MODES = {
   explain: {
-    label: 'Explain passage',
-    short: 'Explain',
+    label: 'Ask AI',
+    short: 'Ask AI',
     icon: Sparkles,
     color: 'purple',
-    hint: 'A clear explanation grounded in the paper',
+    hint: 'Ask a question about the selected passage or paper',
   },
   concept: {
     label: 'Explore concept',

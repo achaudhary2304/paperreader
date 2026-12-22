@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useEffect, useRef } from 'react';
 import renderMathInElement from 'katex/dist/contrib/auto-render.mjs';
+import NoteIndicators from './NoteIndicators.jsx';
 import DOMPurify from 'dompurify';
 
 function sectionHtml(section, query, annotations) {
@@ -53,11 +54,25 @@ function sectionHtml(section, query, annotations) {
     if (!needle) {
       continue;
     }
+    const matches = [];
     for (
       let start = text.indexOf(needle);
       start !== -1;
       start = text.indexOf(needle, start + needle.length)
     ) {
+      matches.push(start);
+    }
+    if (!item.search && matches.length > 1) {
+      const prefix = item.anchor?.prefix?.toLowerCase().replace(/\s+/g, ' ');
+      const suffix = item.anchor?.suffix?.toLowerCase().replace(/\s+/g, ' ');
+      const score = (start) =>
+        Number(
+          Boolean(prefix && text.slice(Math.max(0, start - prefix.length), start) === prefix),
+        ) + Number(Boolean(suffix && text.startsWith(suffix, start + needle.length)));
+      matches.sort((a, b) => score(b) - score(a));
+      matches.length = 1;
+    }
+    for (const start of matches) {
       for (let i = start; i < start + needle.length; i++) {
         const position = offsets[i];
         if (item.search) {
@@ -145,6 +160,7 @@ const ArticleSection = memo(function ArticleSection({ section, query, annotation
         className="article-section-content"
         dangerouslySetInnerHTML={{ __html: content }}
       />
+      <NoteIndicators annotations={annotations} container={element} />
       <small className="article-section-label">Section {section.page}</small>
     </section>
   );

@@ -80,3 +80,25 @@ test('references in a follow-up get only the selection or the previous user ques
     'What other types are there?\nTopic in the reading conversation: What is an arbiter in electronics?',
   );
 });
+
+test('comparison follow-ups resolve the last substantive user question for both searches', () => {
+  const history = [
+    { role: 'user', content: 'Explain cudaDeviceSynchronize and cudaStreamSynchronize' },
+    { role: 'assistant', content: 'Do not send this response' },
+    { role: 'user', content: 'What about the other one?' },
+  ];
+  for (const prompt of [
+    "What's the difference between them?",
+    'how do they differ?',
+    'diff between these three',
+  ]) {
+    const plan = fallbackSearchPlan(prompt, '', history);
+    assert.match(plan.externalQuery, /^cudadevicesynchronize cudastreamsynchronize/);
+    assert.equal(
+      webSearchQuery(prompt, '', history),
+      prompt + '\nTopic in the reading conversation: ' + history[0].content,
+    );
+  }
+  const named = 'What is the difference between TCP and UDP?';
+  assert.equal(webSearchQuery(named, '', history), named);
+});

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createResearchGraph } from './researchGraph.js';
 
-function harness({ concept = false, math = false, web = [] } = {}) {
+function harness({ concept = false, math = false, web = [], sources = [], report = '' } = {}) {
   const visited = [];
   const graph = createResearchGraph({
     route: () => ({ context: true, concept, math, literature: true, mode: 'explain' }),
@@ -28,7 +28,7 @@ function harness({ concept = false, math = false, web = [] } = {}) {
     },
     browserResearch: async (_key, query) => {
       web.push(query);
-      return { report: '', sources: [] };
+      return { report, sources };
     },
     infer: async (_key, messages, options) => {
       visited.push(options.maxTokens === 700 ? 'math' : 'teaching');
@@ -201,4 +201,58 @@ test('Search mode passes the original question to web retrieval and skips model 
   assert.deepEqual(web, [question]);
   assert.equal(visited.includes('planner'), false);
   assert.equal(visited.includes('paper:search_paper'), true);
+});
+
+test('a comparison without a topic skips external providers and still answers locally', async () => {
+  const web = [];
+  const { graph, visited } = harness({ concept: true, web });
+  const result = await graph.invoke({
+    input: { ...input, question: 'What is the difference between them?' },
+  });
+  assert.deepEqual(web, []);
+  assert.deepEqual(result.sources, []);
+  assert(!visited.includes('literature') && !visited.includes('concept'));
+  assert(visited.includes('teaching'));
+});
+
+test('a contextual comparison drops off-topic dictionary and academic results', async () => {
+  const cuda = {
+    title: 'CUDA reference',
+    excerpt: 'cudaDeviceSynchronize',
+    url: 'https://example.org/cuda',
+  };
+  const { graph } = harness({
+    sources: [
+      cuda,
+      {
+        title: 'Difference between',
+        excerpt: 'English dictionary',
+        url: 'https://example.org/dictionary',
+      },
+    ],
+  });
+  const result = await graph.invoke({
+    input: {
+      ...input,
+      question: 'How are they different?',
+      selection: 'cudaDeviceSynchronize and cudaStreamSynchronize',
+    },
+  });
+  assert.deepEqual(result.sources, [cuda]);
+});
+
+test('browser research can ground a hostname-only link in its report', async () => {
+  const source = {
+    title: 'docs.nvidia.com',
+    url: 'https://docs.nvidia.com/cuda',
+    excerpt: 'Web result',
+  };
+  const { graph } = harness({
+    sources: [source],
+    report: 'See cudaDeviceSynchronize at https://docs.nvidia.com/cuda',
+  });
+  const result = await graph.invoke({
+    input: { ...input, question: 'What is the difference?', selection: 'cudaDeviceSynchronize' },
+  });
+  assert.deepEqual(result.sources, [source]);
 });

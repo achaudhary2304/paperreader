@@ -2,7 +2,7 @@ import React from 'react';
 import { DEFAULT_PROMPTS } from './defaultPrompts.js';
 
 const LABELS = {
-  explain: 'Explain',
+  explain: 'Ask AI',
   concept: 'Concept',
   math: 'Math',
   literature: 'Related papers',

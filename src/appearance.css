@@ -157,7 +157,6 @@
     .reader-title span,
     .composer-note,
     .answer-byline,
-    .answer-byline strong,
     .settings-modal p,
     .settings-modal label,
     .key-status,
@@ -377,9 +376,6 @@
   :is(
     .sidebar-toggle,
     .explanation-font-controls button,
-    .mode-select,
-    .mode-menu button,
-    .selection-popover button,
     .annotation-modal input,
     .annotation-modal textarea,
     .project-modal input
@@ -388,8 +384,7 @@
   color: var(--theme-ink);
   border-color: var(--theme-line);
 }
-[data-theme]
-  :is(.companion-logo, .eyebrow, .thinking-icon, .custom-provider-fields summary, .draft-eyebrow) {
+[data-theme] :is(.companion-logo, .eyebrow, .custom-provider-fields summary, .draft-eyebrow) {
   color: var(--theme-accent);
 }
 [data-theme] .companion-logo {
@@ -440,8 +435,6 @@
     .annotation-card,
     .annotation-item,
     .mode-menu,
-    .mode-menu button,
-    .selection-popover button,
     .upload-pdf-button
   ) {
   background: var(--theme-panel);
@@ -872,7 +865,7 @@
   font-size: 12px;
   font-weight: 550;
 }
-[data-theme] :is(.mode-select, .new-thread-link, .composer-note, .composer-note button) {
+[data-theme] :is(.composer-note, .composer-note button) {
   font-size: 13px;
   line-height: 1.5;
 }
@@ -908,7 +901,6 @@
 }
 [data-theme]
   :is(
-    .answer-byline,
     .agent-trail span,
     .source-list a,
     .paper-pages button,

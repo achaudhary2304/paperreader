@@ -1,4 +1,4 @@
-import { fallbackSearchPlan, webSearchQuery } from './searchQuery.js';
+import { fallbackSearchPlan, webSearchQuery, topicTerms, searchTerms } from './searchQuery.js';
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph';
 import {
   paperReference,
@@ -77,8 +77,10 @@ export function createResearchGraph({
       const webQuery = webSearchQuery(input.question, input.selection, input.history);
       const externalResearchStarted = performance.now();
       const externalResearch = Promise.all([
-        literatureResearch(researchQuery).catch(() => []),
-        browserResearch(input.key, webQuery, input.onInferenceTiming, input.signal),
+        researchQuery ? literatureResearch(researchQuery).catch(() => []) : [],
+        webQuery
+          ? browserResearch(input.key, webQuery, input.onInferenceTiming, input.signal)
+          : { sources: [], report: '' },
       ]).then(([literatureSources, webResearch]) => ({
         literatureSources,
         webResearch,
@@ -167,7 +169,9 @@ export function createResearchGraph({
 
   async function researchConcepts({ input, searchPlan }) {
     return timed('Concept research', async () => ({
-      conceptSources: await conceptResearch(searchPlan.researchQuery),
+      conceptSources: searchPlan.researchQuery
+        ? await conceptResearch(searchPlan.researchQuery)
+        : [],
     }));
   }
 
@@ -214,21 +218,34 @@ export function createResearchGraph({
     });
   }
 
-  async function collectResearch({ conceptSources, externalResearch }) {
+  async function collectResearch({ input, searchPlan, conceptSources, externalResearch }) {
     return timed('Literature result wait', async () => {
       const { literatureSources, webResearch, elapsedMs } = await externalResearch;
       const byUrl = new Map();
+      // Generic follow-ups can attract dictionary entries for the question wording.
+      const anchors = topicTerms(input.question).length ? [] : topicTerms(searchPlan.researchQuery);
+      const reportLines = (webResearch.report || '').split('\n');
       for (const source of [
         ...webResearch.sources,
         ...literatureSources,
         ...(conceptSources || []),
       ]) {
+        if (anchors.length) {
+          const context = reportLines
+            .filter((line) => line.includes(source.url.replace(/\/$/, '')))
+            .join(' ');
+          const terms = new Set(searchTerms(`${source.title} ${source.excerpt || ''} ${context}`));
+          if (!anchors.some((term) => terms.has(term))) continue;
+        }
         if (!byUrl.has(source.url)) {
           byUrl.set(source.url, source);
         }
       }
       return {
-        webResearch,
+        webResearch:
+          anchors.length && webResearch.sources.some((source) => !byUrl.has(source.url))
+            ? { report: '', sources: webResearch.sources.filter((source) => byUrl.has(source.url)) }
+            : webResearch,
         sources: [...byUrl.values()],
         timings: { 'External research elapsed (overlapped)': elapsedMs },
       };

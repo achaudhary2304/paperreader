@@ -80,4 +80,6 @@ jobs:
         run: |
           cd release
           sha256sum * > SHA256SUMS.txt
-          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "PaperReader $GITHUB_REF_NAME" --generate-notes
+          gh release create "$GITHUB_REF_NAME" * --repo "$GITHUB_REPOSITORY" --title "PaperReader $GITHUB_REF_NAME" \
+            --notes "[What's new in PaperReader $GITHUB_REF_NAME](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/CHANGELOG.md)" \
+            --generate-notes

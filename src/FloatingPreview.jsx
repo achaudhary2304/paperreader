@@ -40,6 +40,7 @@ function move(bounds, dx, dy) {
 
 export default function FloatingPreview({
   className,
+  role = 'dialog',
   label,
   initialWidth,
   initialHeight,
@@ -65,7 +66,7 @@ export default function FloatingPreview({
   useLayoutEffect(() => {
     const previousFocus = document.activeElement;
     const element = panel.current;
-    if (!anchorBounds) element.focus();
+    if (!anchorBounds && role === 'dialog') element.focus();
     const resize = () => setBounds(fit);
     window.addEventListener('resize', resize);
     return () => {
@@ -136,12 +137,18 @@ export default function FloatingPreview({
       className={`${className} floating-preview`}
       style={anchorBounds || bounds}
       ref={panel}
-      role="dialog"
+      role={role}
       aria-label={label}
       aria-description="Use the arrow keys to move the preview."
       tabIndex={0}
       onPointerDown={start}
       onPointerMove={onPointerMove}
+      onPointerUp={() => {
+        drag.current = null;
+      }}
+      onPointerCancel={() => {
+        drag.current = null;
+      }}
       onLostPointerCapture={() => {
         drag.current = null;
       }}

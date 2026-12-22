@@ -4,7 +4,17 @@ import { createUpdateService } from './updates.js';
 import { registerAppImage } from './linuxIntegration.js';
 import { installEditCommands } from './editCommands.js';
 import { installWebpageView } from './webpageView.js';
-import { app, BrowserWindow, Menu, dialog, ipcMain, safeStorage, session, shell } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  dialog,
+  ipcMain,
+  safeStorage,
+  session,
+  shell,
+  clipboard,
+} from 'electron';
 import { randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -257,6 +267,12 @@ async function startDesktop() {
     onZoom: (direction) => window.webContents.send('reader:zoom', direction),
   });
   installWebpageView(window, origin);
+  ipcMain.handle('reader:copy-article', (event, text) => {
+    if (!trusted(event) || event.sender !== window.webContents || typeof text !== 'string') {
+      throw new Error('Invalid article copy request.');
+    }
+    clipboard.writeText(text);
+  });
   ipcMain.handle('reader:zen', (event, active) => {
     if (!trusted(event) || typeof active !== 'boolean') {
       throw new Error('Invalid Zen mode request.');

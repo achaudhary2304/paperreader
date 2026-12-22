@@ -1,0 +1,194 @@
+.note-card {
+  box-sizing: border-box;
+  width: min(354px, 100vw);
+  max-height: 95vh;
+  overflow: auto;
+  border: 1px solid #cdd6d9;
+  border-radius: 12px;
+  padding: 12px 14px;
+  background: #fcfdfc;
+  color: #26343b;
+  box-shadow: 0 10px 32px #14232f22;
+  font:
+    13px/1.45 system-ui,
+    sans-serif;
+  text-align: left;
+}
+.note-card * {
+  box-sizing: border-box;
+}
+.note-card header,
+.note-card footer,
+.note-card button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.note-card small,
+.note-card button[aria-expanded] {
+  color: #64747e;
+  font-size: 11px;
+}
+.note-card button {
+  color: inherit;
+  background: none;
+  border: 0;
+  border-radius: 6px;
+  padding: 4px;
+  font: inherit;
+  cursor: pointer;
+}
+.note-card header .note-ai-button,
+.note-card button[type='submit'] {
+  margin-left: auto;
+}
+.note-card button[type='submit'] {
+  background: #385969;
+  color: white;
+  padding: 6px 13px;
+  font-weight: 600;
+}
+.note-card button:hover {
+  filter: brightness(0.88);
+}
+.note-card .yellow {
+  --mark: #f2cc55;
+}
+.note-card .green {
+  --mark: #66cd97;
+}
+.note-card .blue {
+  --mark: #70b2ee;
+}
+.note-card blockquote {
+  margin: 7px 0 10px;
+  padding-left: 9px;
+  border-left: 3px solid var(--mark, #f2cc55);
+  font-size: 12px;
+  opacity: 0.85;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.note-card textarea,
+.note-card input,
+.note-card select {
+  display: block;
+  width: 100%;
+  font: inherit;
+  line-height: 1.45;
+  color: inherit;
+  background: transparent;
+  border: 1px solid #c9d3d6;
+  border-radius: 7px;
+  padding: 8px;
+  resize: none;
+}
+.note-card textarea:focus {
+  outline: 1px solid #648494;
+}
+.note-card footer {
+  margin-top: 10px;
+  gap: 10px;
+}
+.note-card .swatch {
+  border-radius: 50%;
+  background: var(--mark);
+  width: 18px;
+  height: 18px;
+}
+.note-card .swatch[aria-pressed='true'] {
+  outline: 1.5px solid currentColor;
+  outline-offset: 2px;
+}
+.note-card .note-options label {
+  display: block;
+  margin-top: 9px;
+  font-size: 12px;
+}
+.note-card button[aria-expanded] {
+  font-size: 12px;
+  padding: 5px;
+}
+.note-card footer {
+  flex-wrap: wrap;
+}
+@media (prefers-color-scheme: dark) {
+  .note-card {
+    background: #25272c;
+    color: #f2f3f6;
+    border-color: #454852;
+    color-scheme: dark;
+  }
+  .note-card small,
+  .note-card button[aria-expanded] {
+    color: #bcc7d1;
+  }
+  .note-card select option {
+    background: #25272c;
+  }
+}
+
+.note-card .note-ai-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  margin-top: 7px;
+}
+.note-card .note-ai-actions button {
+  text-align: left;
+  padding: 7px;
+  font-size: 12px;
+  background: #7894a31a;
+}
+.note-card .note-ai-actions button:hover,
+.note-card .note-ai-button[aria-expanded='true'] {
+  background: #7894a336;
+}
+.note-card .draft-state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 4px;
+}
+.note-card .draft-state button {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.note-card header .note-ai-button {
+  color: inherit;
+  font-size: 14px;
+}
+
+.modal-backdrop.note-backdrop {
+  display: block;
+  padding: 0;
+  background: transparent;
+  overflow: hidden;
+}
+.passage-focus {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 5px;
+  box-shadow: 0 0 0 200vmax #19132354;
+}
+.note-backdrop .note-card {
+  position: absolute;
+  width: min(354px, calc(100vw - 20px));
+  overscroll-behavior: contain;
+}
+.note-card.show-full-quote blockquote {
+  display: block;
+  max-height: min(160px, 28vh);
+  overflow: auto;
+  user-select: text;
+}
+
+.note-card header .pin-action {
+  color: inherit;
+  font-weight: 600;
+  background: #7894a321;
+  padding: 5px 10px;
+}

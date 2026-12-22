@@ -1,5 +1,5 @@
 import React from 'react';
-import { ExternalLink, Save, Sparkles } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
 import RichText from './RichText.jsx';
 
 const SWITCH_MESSAGES = {
@@ -66,7 +66,6 @@ function AnswerTimings({ timings, retrieval }) {
 // the actions for navigation and saving; this component only displays the result.
 export default function AnswerMessage({
   message,
-  mode,
   models,
   documents,
   activeDoc,
@@ -112,12 +111,10 @@ export default function AnswerMessage({
   return (
     <div className="assistant-message">
       <div className="answer-byline">
-        <span className="answer-avatar">
-          <Sparkles size={14} fill="currentColor" />
-        </span>
         <strong>PaperReader</strong>
         <span>
-          · {mode?.short} · {getMessageProvider()} {modelName}
+          {getMessageProvider()}
+          {modelName}
         </span>
       </div>
       {message.modelSwitch && (
@@ -126,14 +123,6 @@ export default function AnswerMessage({
             'Preferred model was unavailable. Switched automatically.'}
         </div>
       )}
-      {message.agents?.length > 0 && (
-        <div className="agent-trail" aria-label="Agents used">
-          {message.agents.map((agent) => (
-            <span key={agent}>{agent}</span>
-          ))}
-        </div>
-      )}
-      <AnswerTimings timings={message.timings} retrieval={message.retrieval} />
       <RichText
         text={message.content}
         evidence={message.evidence}
@@ -161,7 +150,7 @@ export default function AnswerMessage({
           disabled={!notes.projectId || notes.saving || saved}
           title="Save a concise summary to project notes"
         >
-          <Save size={13} /> {getSaveNoteLabel()}
+          {getSaveNoteLabel()}
         </button>
       </div>
       {notes.error && (
@@ -169,59 +158,80 @@ export default function AnswerMessage({
           {notes.error}
         </div>
       )}
-      {message.evidence?.length > 0 && (
-        <div className="evidence-list">
-          <strong>Source passages</strong>
-          {message.evidence.map((source, index) => {
-            const getDocumentsFindDocDoc = () => {
-              if (documents.find((doc) => doc.id === (source.docId || docId))?.kind === 'article') {
-                return '§';
-              }
-              return 'p.';
-            };
-            return (
-              <button
-                key={`${source.label}:${source.page}:${index}`}
-                onClick={() => onCitation(source)}
-                title="Preview this passage"
-              >
-                <span>
-                  {source.title || activeDoc.name} · {getDocumentsFindDocDoc()} {source.page}
-                </span>
-                <q>{source.quote}</q>
-              </button>
-            );
-          })}
-        </div>
-      )}
-      {!message.evidence?.length && message.paperPages?.length > 0 && (
-        <div className="paper-pages">
-          <span>{getMessageRetrieval()}</span>
-          {message.paperPages.map((page) => (
-            <button key={page} onClick={() => onPage(page)}>
-              {locationLabel} {page}
-            </button>
-          ))}
-        </div>
-      )}
-      {message.sources?.length > 0 && (
-        <div className="source-list">
-          <strong>Sources explored</strong>
-          {message.sources.map((source, index) => {
-            const getSourceTitle = () => {
-              if (source.title.length > 44) {
-                return `${source.title.slice(0, 44).trim()}…`;
-              }
-              return source.title;
-            };
-            return (
-              <a key={index} href={source.url} target="_blank" rel="noopener noreferrer">
-                <span>{source.kind}</span>
-                {getSourceTitle()} <ExternalLink size={12} />
-              </a>
-            );
-          })}
-        </div>
+      {Boolean(
+        message.agents?.length ||
+        message.timings ||
+        message.evidence?.length ||
+        message.paperPages?.length ||
+        message.sources?.length,
+      ) && (
+        <details className="answer-details">
+          <summary>Sources and details</summary>
+          {message.evidence?.length > 0 && (
+            <div className="evidence-list">
+              <strong>Source passages</strong>
+              {message.evidence.map((source, index) => {
+                const getDocumentsFindDocDoc = () => {
+                  if (
+                    documents.find((doc) => doc.id === (source.docId || docId))?.kind === 'article'
+                  ) {
+                    return '§';
+                  }
+                  return 'p.';
+                };
+                return (
+                  <button
+                    key={`${source.label}:${source.page}:${index}`}
+                    onClick={() => onCitation(source)}
+                    title="Preview this passage"
+                  >
+                    <span>
+                      {source.title || activeDoc.name} · {getDocumentsFindDocDoc()} {source.page}
+                    </span>
+                    <q>{source.quote}</q>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          {!message.evidence?.length && message.paperPages?.length > 0 && (
+            <div className="paper-pages">
+              <span>{getMessageRetrieval()}</span>
+              {message.paperPages.map((page) => (
+                <button key={page} onClick={() => onPage(page)}>
+                  {locationLabel} {page}
+                </button>
+              ))}
+            </div>
+          )}
+          {message.sources?.length > 0 && (
+            <div className="source-list">
+              <strong>Sources explored</strong>
+              {message.sources.map((source, index) => {
+                const getSourceTitle = () => {
+                  if (source.title.length > 44) {
+                    return `${source.title.slice(0, 44).trim()}…`;
+                  }
+                  return source.title;
+                };
+                return (
+                  <a key={index} href={source.url} target="_blank" rel="noopener noreferrer">
+                    <span>{source.kind}</span>
+                    {getSourceTitle()} <ExternalLink size={12} />
+                  </a>
+                );
+              })}
+            </div>
+          )}
+          {message.agents?.length > 0 && (
+            <div className="agent-trail" aria-label="Agents used">
+              {message.agents.map((agent) => (
+                <span key={agent}>{agent}</span>
+              ))}
+            </div>
+          )}
+          <AnswerTimings timings={message.timings} retrieval={message.retrieval} />
+        </details>
       )}
     </div>
   );

@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import NoteIndicators from './NoteIndicators.jsx';
 import { Page } from 'react-pdf';
 import { highlightText } from './pdfTextHighlights.js';
 import { memoAnnotationPage, usesAnnotationRects } from './pdfAnnotationRects.js';
+import { usePageWindow } from './usePageWindow.js';
+import { renderScale } from './pageWindow.js';
 const EMPTY_ANNOTATIONS = [];
 
 const PdfPage = memoAnnotationPage(function PdfPage({
@@ -9,7 +12,7 @@ const PdfPage = memoAnnotationPage(function PdfPage({
   total,
   width,
   ratio,
-  scrollRoot,
+  visible,
   searchQuery,
   matching,
   focusQuote,
@@ -23,6 +26,7 @@ const PdfPage = memoAnnotationPage(function PdfPage({
       return (
         <Page
           pageNumber={number}
+          devicePixelRatio={renderScale(width, pageRatio, window.devicePixelRatio)}
           width={width}
           renderTextLayer
           renderAnnotationLayer
@@ -31,6 +35,7 @@ const PdfPage = memoAnnotationPage(function PdfPage({
             const viewport = page.getViewport({ scale: 1 });
             setPageRatio(viewport.height / viewport.width);
           }}
+          onRenderSuccess={clearSnapshot}
           onRenderTextLayerSuccess={onTextLayerRendered}
           onRenderAnnotationLayerSuccess={hideManagedPdfOverlays}
           loading={
@@ -52,16 +57,15 @@ const PdfPage = memoAnnotationPage(function PdfPage({
   const element = useRef(null);
   const loadedPage = useRef(null);
   const referenceTimer = useRef(null);
-  const [visible, setVisible] = useState(false);
+  const clearSnapshot = useCallback(
+    () => element.current?.querySelector('.zoom-snapshot')?.remove(),
+    [],
+  );
+
   const [pageRatio, setPageRatio] = useState(ratio);
   useEffect(() => {
-    const observer = new IntersectionObserver((entries) => setVisible(entries[0].isIntersecting), {
-      root: scrollRoot.current,
-      rootMargin: '1000px 0px',
-    });
-    observer.observe(element.current);
-    return () => observer.disconnect();
-  }, [scrollRoot]);
+    if (!visible) loadedPage.current = null;
+  }, [visible]);
   const hideManagedPdfOverlays = useCallback(() => {
     if (!element.current || !managedPdfIds?.size) return;
     for (const section of element.current.querySelectorAll(
@@ -143,6 +147,7 @@ const PdfPage = memoAnnotationPage(function PdfPage({
     >
       <div className="pdf-page-frame" style={{ minHeight: Math.ceil(width * pageRatio) }}>
         {renderVisible()}
+        {visible && <NoteIndicators annotations={annotations} />}
         {visible && annotations.some(usesAnnotationRects) && (
           <div className="pdf-markup-layer" aria-hidden="true">
             {annotations.filter(usesAnnotationRects).flatMap((item) =>
@@ -227,6 +232,7 @@ function PdfPages({
   onReference,
   managedPdfIds,
 }) {
+  const mounted = usePageWindow(scrollRoot, total, width, ratio);
   return (
     <>
       {Array.from({ length: total }, (_, index) => {
@@ -243,7 +249,7 @@ function PdfPages({
             total={total}
             width={width}
             ratio={ratio}
-            scrollRoot={scrollRoot}
+            visible={mounted.has(index + 1)}
             searchQuery={searchQuery}
             matching={matchingPages.has(index + 1)}
             focusQuote={getEvidenceFocusPageIndexFocusQuote()}

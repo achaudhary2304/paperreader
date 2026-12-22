@@ -18,6 +18,24 @@ const INTENT_WORDS = new Set([
   'kinds',
   'different',
   'diff',
+  'difference',
+  'differences',
+  'differ',
+  'differs',
+  'between',
+  'among',
+  'vs',
+  'versus',
+  'both',
+  'two',
+  'three',
+  'each',
+  'one',
+  'ones',
+  'same',
+  'exactly',
+  'exact',
+  'main',
   'other',
   'all',
 ]);
@@ -30,6 +48,19 @@ export function searchTerms(value) {
   return [...new Set(words.filter((word) => word.length > 1 && !GENERIC_WORDS.has(word)))];
 }
 
+// A comparison needs a subject. Never send assistant prose to a search provider.
+export function topicTerms(value) {
+  return searchTerms(value).filter((term) => !INTENT_WORDS.has(term));
+}
+
+function followUpContext(selection, history) {
+  if (topicTerms(selection).length) return selection;
+  return (
+    history.findLast((message) => message.role === 'user' && topicTerms(message.content).length)
+      ?.content || ''
+  );
+}
+
 export function fallbackSearchPlan(question, selection = '', history = []) {
   const previous = history
     .filter((message) => message.role === 'user')
@@ -38,14 +69,12 @@ export function fallbackSearchPlan(question, selection = '', history = []) {
   const questionTerms = searchTerms(question);
   const selectionTerms = searchTerms(selection);
   let externalTerms = questionTerms;
-  const pointsToSelection =
-    /\b(this|that|it|its|these|those)\b/i.test(question) ||
-    questionTerms.every((word) => INTENT_WORDS.has(word));
-  if (selectionTerms.length && (!questionTerms.length || pointsToSelection)) {
+  const pointsToSelection = /\b(this|that|it|its|these|those)\b/i.test(question);
+  if (!topicTerms(question).length) {
+    const context = followUpContext(selection, history);
+    externalTerms = context ? [...searchTerms(context).slice(0, 10), ...questionTerms] : [];
+  } else if (selectionTerms.length && pointsToSelection) {
     externalTerms = [...selectionTerms.slice(0, 10), ...questionTerms];
-  }
-  if (!externalTerms.length) {
-    externalTerms = searchTerms(previous.join(' '));
   }
   return {
     paperQueries: [question, selection, ...previous].filter(Boolean),
@@ -58,22 +87,10 @@ export function webSearchQuery(question, selection = '', history = []) {
   const query = String(question || '')
     .trim()
     .slice(0, 1000);
-  const selected = String(selection || '')
-    .trim()
-    .slice(0, 220);
-  const previous = history.findLast((message) => message.role === 'user');
-  const terms = searchTerms(query);
-  if (!terms.length) {
-    return selected || previous?.content?.trim().slice(0, 220) || query;
-  }
+  const context = followUpContext(selection, history).trim().slice(0, 220);
+  if (!searchTerms(query).length) return context;
+  if (!topicTerms(query).length && !context) return '';
   const refersBack = /\b(this|that|it|its|these|those|other|previous)\b/i.test(query);
-  const topicTerms = terms.filter((term) => !INTENT_WORDS.has(term));
-  if (!refersBack && topicTerms.length) {
-    return query;
-  }
-  const context = selected || previous?.content?.trim().slice(0, 220);
-  if (!context) {
-    return query;
-  }
+  if (!context || (!refersBack && topicTerms(query).length)) return query;
   return `${query}\nTopic in the reading conversation: ${context}`;
 }

@@ -10,7 +10,7 @@ Previously PaperLens. Existing libraries, notes, settings, and saved keys remain
 
 ## Download the desktop app
 
-Ready-to-run Ubuntu/Linux and Windows executables are published on GitHub. **You do not need Node.js, npm, or the source code to use these downloads.**
+Ready-to-run Ubuntu/Linux, macOS and Windows installers are published on GitHub. **You do not need Node.js, npm, or the source code to use these downloads.**
 
 Download the latest version from [GitHub Releases](https://github.com/achaudhary2304/paperreader/releases/latest):
 
@@ -19,6 +19,8 @@ Download the latest version from [GitHub Releases](https://github.com/achaudhary
 | Ubuntu / Linux | `.deb` installer or `.AppImage` |
 | Windows | `.exe` installer |
 | macOS | `.dmg`: `arm64` for Apple Silicon, `x64` for Intel |
+
+See the [changelog](CHANGELOG.md) for new features and shortcuts.
 
 For an AppImage, enable **Allow executing file as program** in its file properties. After its first launch, PaperReader adds an app-menu entry with its book logo; you can pin it to the dock. Keep the AppImage in a permanent folder.
 
@@ -37,12 +39,15 @@ The `.deb` package does not currently register an APT repository, so `sudo apt u
 ## Features
 
 - Open local PDFs, arXiv papers, webpages, and saved HTML files.
-- Select text to ask AI, highlight it, or add a comment and tags.
+- Select text and choose **Ask AI**. Press Enter to send the selected starting prompt or type your own question.
+- Press **H** to highlight or **N** to annotate. Click a highlight to resize or recolor it, double-click to edit the note, or open a note from its margin dot.
+- Use the PDF region tool to draw a box around a figure or equation, then choose **Pin** to keep it visible while reading. Pins last for the current session.
 - Use **Quick** for document-only answers or **Deep** for external research. For web search without a paid search key, enter the base URL of a [SearXNG instance with JSON enabled](https://docs.searxng.org/dev/search_api.html) in **Settings → AI providers** (or set `SEARXNG_URL`). SearXNG takes priority over Exa. Without direct search results, PaperReader can use Groq search if configured. You still need an answer model.
 - Keep separate chats and ask questions across papers in a project.
 - Paste images or attach PDF pages to ask a vision-capable model.
 - Organize documents in projects and link folders from your computer.
 - Save answers and annotations to project notes; download notes as Markdown.
+- Open a webpage and choose **Share with AI** in the reading toolbar. **Copy for AI** and **Download .txt** include the saved article text, source URL and all its annotations, including notes outside projects. **Download .json** also includes the saved section HTML and available text anchors. These actions run locally. Review your notes before pasting or uploading them to a chat.
 - Import PDF annotations and export PDFs with supported highlights and comments.
 - Export and import projects or the whole library.
 - Use tabs, search, keyboard shortcuts, zoom, Zen mode, themes, and adjustable text sizes.

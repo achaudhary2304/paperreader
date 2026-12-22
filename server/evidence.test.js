@@ -31,3 +31,19 @@ test('citations retain exact source text and project paper identity', () => {
   assert.equal(evidence[1].quote, 'Accuracy fell to 83% on the held-out set.');
   assert.deepEqual(answerEvidence('Unsupported [P3 p. 2]', pages), []);
 });
+
+test('unmatched section headings do not become supporting quotes', () => {
+  const pages = [
+    { page: 1, text: 'Three function qualifiers' },
+    { page: 2, text: 'What goes inside <<< >>>' },
+    { page: 3, text: 'cudaDeviceSynchronize waits for all streams.' },
+  ];
+  const result = answerEvidence(
+    'cudaDeviceSynchronize waits for all streams. [Paper p. 1] [Paper p. 2] [Paper p. 3]',
+    pages,
+  );
+  assert.deepEqual(
+    result.map((item) => item.page),
+    [3],
+  );
+});

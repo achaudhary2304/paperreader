@@ -122,7 +122,7 @@ export default function Appearance({ embedded = false, hidden = false }) {
                   <span>Read deeper.</span>
                   <em>A little more clarity.</em>
                   <b>
-                    Explain passage <span>↗</span>
+                    Ask AI <span>↗</span>
                   </b>
                 </div>
                 {theme.id === itemTheme.id && <Check size={15} className="appearance-check" />}

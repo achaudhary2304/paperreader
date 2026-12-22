@@ -1,0 +1,59 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; style-src 'unsafe-inline'"
+/>
+<style>
+  body {
+    margin: 0;
+    font:
+      13px/1.45 system-ui,
+      sans-serif;
+    color: #3e3a42;
+    cursor: pointer;
+  }
+  article {
+    box-sizing: border-box;
+    background: #fff;
+    border: 1px solid #e7dfb8;
+    border-left: 4px solid #e2bd48;
+    border-radius: 9px;
+    padding: 11px 13px;
+    overflow-wrap: anywhere;
+  }
+  article.green {
+    border-left-color: #6eb88b;
+  }
+  article.blue {
+    border-left-color: #68a7d3;
+  }
+  strong,
+  small {
+    display: block;
+    font-size: 10px;
+    color: #756689;
+  }
+  strong {
+    letter-spacing: 0.07em;
+  }
+  p {
+    white-space: pre-wrap;
+    margin: 7px 0;
+  }
+  @media (prefers-color-scheme: dark) {
+    article {
+      background: #26262b;
+      color: #f2f0f5;
+    }
+    strong,
+    small {
+      color: #cebddc;
+    }
+  }
+</style>
+<article>
+  <strong>YOUR ANNOTATION</strong>
+  <p></p>
+  <small></small>
+</article>
