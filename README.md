@@ -1,12 +1,16 @@
 # PaperReader
 
-A local PDF and webpage reader with AI chat.
+Read a PDF, arXiv paper or webpage with AI chat beside the page. Select a passage, ask a question and follow the citation back to the source.
 
-Previously PaperLens. Existing libraries, notes, settings, and saved keys remain in the same local storage.
+**[Download for Linux, Windows or macOS](https://achaudhary2304.github.io/paperreader/#download)** · [Watch the 23-second demo](https://achaudhary2304.github.io/paperreader/#demo) · [GitHub Releases](https://github.com/achaudhary2304/paperreader/releases/latest)
 
-## Demo
+[![PaperReader showing a research paper and an example AI answer about concept bottleneck models](docs/media/paperreader.png)](https://achaudhary2304.github.io/paperreader/#demo)
 
-[Watch the 45-second demo](https://github.com/achaudhary2304/paperreader/blob/main/docs/media/paperreader-demo.mp4)
+PaperReader is free and open source. Your library, notes and chats stay on your computer. No PaperReader account is required.
+
+**Try it without an API key.** Open a PDF, draw a box around a figure with the region tool and choose **Pin**. Scroll to the paragraph that explains it. Select text and press **H** to highlight or **N** to annotate.
+
+**For AI chat**, connect a local model or bring your own provider key. Cloud providers receive your question, relevant text and attached images. The [demo recording](docs/media/paperreader-demo.mp4) uses an example response.
 
 ## Download the desktop app
 
@@ -26,11 +30,13 @@ For an AppImage, enable **Allow executing file as program** in its file properti
 
 On macOS, open the `.dmg` and drag PaperReader to Applications. Mac builds are unsigned and not notarized, so macOS may require approval in **System Settings → Privacy & Security**. Mac updates currently require downloading the newer `.dmg`.
 
-Open **Settings** and add an API key. Supported providers: Groq, OpenRouter free models, and OpenAI-compatible APIs or local models. Desktop keys are stored locally using the system keyring. Choose provider order and your preferred Groq model in **Settings → AI providers**; a configured custom API takes priority.
+To enable chat, open **Settings → AI providers**. Supported providers: Groq, OpenRouter free models, and OpenAI-compatible APIs or local models. Desktop keys are stored locally using the system keyring. Choose provider order and your preferred Groq model in **Settings → AI providers**; a configured custom API takes priority.
 
 ## Updates
 
 From version 0.4.18, the Linux AppImage and Windows installer support in-app updates. Open **Settings → Updates**, check for a release, download it, then choose **Restart and update**. A small update notice appears when a newer version is found. Desktop builds check GitHub after startup; downloads start only when requested, and you confirm before the app restarts.
+
+Previously PaperLens. Existing libraries and settings use the same local storage.
 
 Older versions need one manual update to get this feature. Keep the AppImage in a folder you can write to. Your library, notes, and saved keys remain in the existing profile.
 
