@@ -1,116 +1,109 @@
-import React, { useEffect, useMemo, useRef } from 'react';
-import { marked } from 'marked';
-import DOMPurify from 'dompurify';
-import renderMathInElement from 'katex/dist/contrib/auto-render.mjs';
+import React, { useMemo } from 'react';
+import { Streamdown } from 'streamdown';
+import { createMathPlugin } from '@streamdown/math';
+import 'streamdown/styles.css';
 import 'katex/dist/katex.min.css';
 
 const EMPTY = [];
-const MATH_OPTIONS = {
-  delimiters: [
-    { left: '$$', right: '$$', display: true },
-    { left: '\\[', right: '\\]', display: true },
-    { left: '\\(', right: '\\)', display: false },
-    { left: '$', right: '$', display: false },
-  ],
-  throwOnError: false,
-};
+const plugins = { math: createMathPlugin({ singleDollarTextMath: true }) };
+const animation = { sep: 'word', duration: 100, stagger: 8, maxBacklogMs: 80 };
 
-function html(text, evidence = [], documents = []) {
-  const prepared = (text || '')
-    .replaceAll('\\(', 'PAPERLENS_MATH_OPEN_INLINE')
-    .replaceAll('\\)', 'PAPERLENS_MATH_CLOSE_INLINE')
-    .replaceAll('\\[', 'PAPERLENS_MATH_OPEN_BLOCK')
-    .replaceAll('\\]', 'PAPERLENS_MATH_CLOSE_BLOCK');
-  let citationIndex = 0;
-  const rendered = marked
-    .parse(prepared)
-    .replaceAll('PAPERLENS_MATH_OPEN_INLINE', '\\(')
-    .replaceAll('PAPERLENS_MATH_CLOSE_INLINE', '\\)')
-    .replaceAll('PAPERLENS_MATH_OPEN_BLOCK', '\\[')
-    .replaceAll('PAPERLENS_MATH_CLOSE_BLOCK', '\\]')
-    .replace(/\[(Paper|P\d+) p\.\s*(\d+)\]/gi, (_match, label, number) => {
-      const getSourceDocId = () => {
-        if (source?.docId) {
-          return ` data-paper-id="${source.docId}"`;
-        }
-        return '';
-      };
-
-      const getQuote = () => {
-        if (quote) {
-          return ` title="${quote}"`;
-        }
-        return '';
-      };
-
-      const getDocumentsFindDocDoc = () => {
-        if (documents.find((doc) => doc.id === source?.docId)?.kind === 'article') {
-          const getLabelPaper = () => {
-            if (label === 'Paper') {
-              return 'Article';
-            }
-            return label;
-          };
-
-          return `${getLabelPaper()} § ${number}`;
-        }
-        return `${label} p. ${number}`;
-      };
-
-      const candidate = evidence[citationIndex++];
-      let source;
-      if (candidate?.label === label && candidate.page === Number(number)) {
-        source = candidate;
-      } else {
-        source = evidence.find((item) => item.label === label && item.page === Number(number));
-      }
-      const quote =
-        source?.quote?.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;') || '';
-      return `<a href="#paper-page-${number}" data-paper-page="${number}" data-citation-index="${evidence.indexOf(source)}"${getSourceDocId()}${getQuote()}>${getDocumentsFindDocDoc()}</a>`;
-    });
-  return DOMPurify.sanitize(rendered, {
-    ADD_ATTR: ['data-paper-page', 'data-paper-id', 'data-citation-index'],
+// Preserve code examples while converting PaperReader references and TeX delimiters.
+function prepare(text, evidence, documents) {
+  let sequence = 0;
+  const code = /(`+|~{3,})[\s\S]*?(?:\1|$)/;
+  const display = /\\\[([\s\S]*?)\\\]|\$\$([\s\S]*?)\$\$/;
+  const inlineMath = /\\\(([\s\S]*?)\\\)/;
+  const citation = /\[(Paper|P\d+) p\.\s*(\d+)\]/;
+  const tokens = new RegExp(
+    [code, display, inlineMath, citation].map((re) => re.source).join('|'),
+    'gi',
+  );
+  return text.replace(tokens, (token, fence, bracket, dollars, inline, label, number) => {
+    if (fence) return token;
+    if (inline !== undefined) return `$${inline.trim()}$`;
+    // Streamdown needs display delimiters on separate lines.
+    if (!label) return `\n\n$$\n${(bracket ?? dollars).trim()}\n$$\n\n`;
+    const matches = (source) => source?.label === label && source.page === Number(number);
+    const index = sequence++;
+    const id = matches(evidence[index]) ? index : evidence.findIndex(matches);
+    const article = documents.some(
+      (doc) => doc.id === evidence[id]?.docId && doc.kind === 'article',
+    );
+    const title = article && label === 'Paper' ? 'Article' : label;
+    return `[${title} ${article ? '§' : 'p.'} ${number}](#paper-page-${number}-${id})`;
   });
 }
 
-// Own the sanitized markup and math rendering here so workspace changes do not
-// reparse every answer. Citation clicks still use the caller's document context.
 export default function RichText({
-  text,
+  text = '',
   evidence = EMPTY,
   documents = EMPTY,
   docId,
   onCitation,
+  streaming = false,
   className = 'answer-content',
   ...props
 }) {
-  const element = useRef(null);
-  const markup = useMemo(() => html(text, evidence, documents), [text, evidence, documents]);
-  useEffect(() => {
-    renderMathInElement(element.current, MATH_OPTIONS);
-  }, [markup]);
+  const markdown = useMemo(() => prepare(text, evidence, documents), [text, evidence, documents]);
+  const components = useMemo(
+    () => ({
+      pre: ({ children }) => <pre>{children}</pre>,
+      code: ({ children, className }) => <code className={className}>{children}</code>,
+      // Streamdown caps tables at 300px and relies on Tailwind classes to scroll them.
+      table: ({ children }) => (
+        <div className="rich-table">
+          <table>{children}</table>
+        </div>
+      ),
+      a(link) {
+        const match = /^#paper-page-(\d+)-(-?\d+)$/.exec(link.href);
+        if (!match)
+          return (
+            <a href={link.href} target="_blank" rel="noopener noreferrer">
+              {link.children}
+            </a>
+          );
+        const [, page, index] = match;
+        const source = evidence[index];
+        return (
+          <a
+            href={`#paper-page-${page}`}
+            data-paper-page={page}
+            data-citation-index={index}
+            title={source?.quote}
+          >
+            {link.children}
+          </a>
+        );
+      },
+    }),
+    [evidence],
+  );
 
+  // Keep link callbacks out of the memoized block renderers.
   function handleClick(event) {
     const anchor = event.target.closest('[data-paper-page]');
-    if (!anchor || !onCitation) {
-      return;
-    }
+    if (!anchor) return;
     event.preventDefault();
-    onCitation(
-      evidence[Number(anchor.dataset.citationIndex)] || {
-        page: Number(anchor.dataset.paperPage),
-        docId: anchor.dataset.paperId || docId,
-      },
+    onCitation?.(
+      evidence[anchor.dataset.citationIndex] ?? { page: Number(anchor.dataset.paperPage), docId },
     );
   }
 
   return (
-    <div
-      {...props}
-      ref={element}
-      className={className}
-      onClick={handleClick}
-      dangerouslySetInnerHTML={{ __html: markup }}
-    />
+    <div {...props} className={className} onClick={handleClick}>
+      <Streamdown
+        mode={streaming ? 'streaming' : 'static'}
+        isAnimating={streaming}
+        animated={streaming && animation}
+        plugins={plugins}
+        components={components}
+        controls={false}
+        skipHtml
+      >
+        {markdown}
+      </Streamdown>
+    </div>
   );
 }

@@ -1,44 +1,35 @@
-const DB = 'paperlens-files';
+import { openDB } from 'idb';
 
-function openDb() {
-  return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB, 3);
-    request.onupgradeneeded = () => {
+async function withDb(operation) {
+  const db = await openDB('paperlens-files', 3, {
+    upgrade(db) {
       for (const name of ['pdfs', 'images', 'paperText']) {
-        if (!request.result.objectStoreNames.contains(name)) {
-          request.result.createObjectStore(name);
-        }
+        if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
       }
-    };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error);
+    },
   });
-}
-
-async function transact(name, mode, operation) {
-  const db = await openDb();
   try {
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(name, mode);
-      const request = operation(tx.objectStore(name));
-      tx.oncomplete = () => resolve(request.result);
-      tx.onerror = () => reject(tx.error);
-    });
+    return await operation(db);
   } finally {
     db.close();
   }
 }
 
-export const savePdf = (id, blob) => transact('pdfs', 'readwrite', (store) => store.put(blob, id));
-export const getPdf = (id) => transact('pdfs', 'readonly', (store) => store.get(id));
-export const deletePdf = async (id) => {
-  await transact('pdfs', 'readwrite', (store) => store.delete(id));
-  await transact('paperText', 'readwrite', (store) => store.delete(id));
-};
-export const saveImage = (id, blob) =>
-  transact('images', 'readwrite', (store) => store.put(blob, id));
-export const getImage = (id) => transact('images', 'readonly', (store) => store.get(id));
-export const deleteImage = (id) => transact('images', 'readwrite', (store) => store.delete(id));
-export const savePaperText = (id, value) =>
-  transact('paperText', 'readwrite', (store) => store.put(value, id));
-export const getPaperText = (id) => transact('paperText', 'readonly', (store) => store.get(id));
+export const savePdf = (id, blob) => withDb((db) => db.put('pdfs', blob, id));
+export const getPdf = (id) => withDb((db) => db.get('pdfs', id));
+export const deletePdf = (id) =>
+  withDb(async (db) => {
+    // A document and its extracted text must disappear together.
+    const tx = db.transaction(['pdfs', 'paperText'], 'readwrite');
+    await Promise.all([
+      tx.objectStore('pdfs').delete(id),
+      tx.objectStore('paperText').delete(id),
+      tx.done,
+    ]);
+  });
+
+export const saveImage = (id, blob) => withDb((db) => db.put('images', blob, id));
+export const getImage = (id) => withDb((db) => db.get('images', id));
+export const deleteImage = (id) => withDb((db) => db.delete('images', id));
+export const savePaperText = (id, value) => withDb((db) => db.put('paperText', value, id));
+export const getPaperText = (id) => withDb((db) => db.get('paperText', id));

@@ -45,32 +45,15 @@ export function usePanelLayout({ leftOpen, sidebarOpen }) {
     resizePanel.current = panel;
     document.body.classList.add('resizing-panels');
   };
-  const docked = workspaceWidth > 750;
-  let chatMinimumWidth = 0;
-  if (sidebarOpen) {
-    chatMinimumWidth = 310;
-  }
-  let fittedLibraryWidth;
-  if (docked) {
-    fittedLibraryWidth = Math.min(
-      libraryWidth,
-      Math.max(210, workspaceWidth - chatMinimumWidth - 240),
-    );
-  } else {
-    fittedLibraryWidth = libraryWidth;
-  }
-  let visibleLibraryWidth = 0;
-  if (leftOpen) {
-    visibleLibraryWidth = fittedLibraryWidth;
-  }
-  let fittedCompanionWidth;
-  if (docked) {
-    fittedCompanionWidth = Math.min(
-      companionWidth,
-      Math.max(310, workspaceWidth - visibleLibraryWidth - 240),
-    );
-  } else {
-    fittedCompanionWidth = companionWidth;
-  }
+  // Overlaid panels don't consume the reader's minimum width.
+  const available = workspaceWidth > 750 ? workspaceWidth - 240 : Infinity;
+  const fittedLibraryWidth = Math.min(
+    libraryWidth,
+    Math.max(210, available - (sidebarOpen ? 310 : 0)),
+  );
+  const fittedCompanionWidth = Math.min(
+    companionWidth,
+    Math.max(310, available - (leftOpen ? fittedLibraryWidth : 0)),
+  );
   return { fittedLibraryWidth, fittedCompanionWidth, beginPanelResize };
 }

@@ -177,7 +177,6 @@ export default function ArticleReader({ article, zoom, query, annotationsByPage 
   return (
     <article className="article-reader" style={{ fontSize: `${18 * zoom}px` }}>
       <header>
-        <span className="article-eyebrow">ARTICLE · SAVED FOR READING</span>
         <h1>{article.title}</h1>
         <p>
           {article.byline}

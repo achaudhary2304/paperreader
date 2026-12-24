@@ -1,0 +1,20 @@
+/* Shared by the reader and the separate Electron note editor.
+   Document zoom and answer size have independent user controls. */
+:root {
+  --ui-meta: 13px;
+  --ui-secondary: 14px;
+  --ui-control: 15px;
+  --ui-body: 16px;
+  --ui-section: 17px;
+  --ui-title: 22px;
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-heading: 650;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+}

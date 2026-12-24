@@ -12,10 +12,7 @@ const LABELS = {
 export default function PromptSettings({ prompts, onChange }) {
   return (
     <>
-      <p>
-        Choose the starting question for each action. You can still edit it in chat before sending.
-        Leave a prompt empty to start with a blank question. Changes save automatically.
-      </p>
+      <p>Leave a prompt blank to start with an empty question. Changes save automatically.</p>
       {Object.entries(DEFAULT_PROMPTS).map(([mode, fallback]) => (
         <div className="prompt-setting" key={mode}>
           <label htmlFor={`default-prompt-${mode}`}>{LABELS[mode]}</label>

@@ -5,36 +5,39 @@
   overflow: auto;
   border: 1px solid #cdd6d9;
   border-radius: 12px;
-  padding: 12px 14px;
+  padding: var(--space-3) 14px;
   background: #fcfdfc;
   color: #26343b;
   box-shadow: 0 10px 32px #14232f22;
-  font:
-    13px/1.45 system-ui,
-    sans-serif;
+  font-family: var(--theme-font, system-ui, sans-serif);
+  font-size: var(--ui-control);
+  line-height: 1.45;
   text-align: left;
 }
 .note-card * {
   box-sizing: border-box;
+}
+.note-card header {
+  flex-wrap: wrap;
 }
 .note-card header,
 .note-card footer,
 .note-card button {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
 }
 .note-card small,
 .note-card button[aria-expanded] {
   color: #64747e;
-  font-size: 11px;
+  font-size: var(--ui-secondary);
 }
 .note-card button {
   color: inherit;
   background: none;
   border: 0;
   border-radius: 6px;
-  padding: 4px;
+  padding: var(--space-1);
   font: inherit;
   cursor: pointer;
 }
@@ -46,7 +49,7 @@
   background: #385969;
   color: white;
   padding: 6px 13px;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .note-card button:hover {
   filter: brightness(0.88);
@@ -64,7 +67,7 @@
   margin: 7px 0 10px;
   padding-left: 9px;
   border-left: 3px solid var(--mark, #f2cc55);
-  font-size: 12px;
+  font-size: var(--ui-secondary);
   opacity: 0.85;
   overflow: hidden;
   display: -webkit-box;
@@ -83,7 +86,7 @@
   background: transparent;
   border: 1px solid #c9d3d6;
   border-radius: 7px;
-  padding: 8px;
+  padding: var(--space-2);
   resize: none;
 }
 .note-card textarea:focus {
@@ -91,7 +94,8 @@
 }
 .note-card footer {
   margin-top: 10px;
-  gap: 10px;
+  gap: var(--space-2);
+  flex-wrap: wrap;
 }
 .note-card .swatch {
   border-radius: 50%;
@@ -106,14 +110,11 @@
 .note-card .note-options label {
   display: block;
   margin-top: 9px;
-  font-size: 12px;
+  font-size: var(--ui-meta);
 }
 .note-card button[aria-expanded] {
-  font-size: 12px;
+  font-size: var(--ui-secondary);
   padding: 5px;
-}
-.note-card footer {
-  flex-wrap: wrap;
 }
 @media (prefers-color-scheme: dark) {
   .note-card {
@@ -134,13 +135,13 @@
 .note-card .note-ai-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 4px;
-  margin-top: 7px;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
 }
 .note-card .note-ai-actions button {
   text-align: left;
   padding: 7px;
-  font-size: 12px;
+  font-size: var(--ui-secondary);
   background: #7894a31a;
 }
 .note-card .note-ai-actions button:hover,
@@ -151,15 +152,15 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding-top: 4px;
+  padding-top: var(--space-1);
 }
 .note-card .draft-state button {
-  font-size: 11px;
+  font-size: var(--ui-secondary);
   opacity: 0.8;
 }
 .note-card header .note-ai-button {
   color: inherit;
-  font-size: 14px;
+  font-size: var(--ui-secondary);
 }
 
 .modal-backdrop.note-backdrop {
@@ -188,7 +189,7 @@
 
 .note-card header .pin-action {
   color: inherit;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
   background: #7894a321;
   padding: 5px 10px;
 }

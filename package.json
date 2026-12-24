@@ -1,6 +1,6 @@
 {
   "name": "paperlens",
-  "version": "0.4.40",
+  "version": "0.4.41",
   "description": "A local PDF and webpage reader with AI chat",
   "author": {
     "name": "Aryan Chaudhary",
@@ -37,27 +37,31 @@
     "@mozilla/readability": "^0.6.0",
     "dotenv": "^18.0.7",
     "electron-updater": "^6.8.11",
+    "eventsource-parser": "^3.1.1",
     "express": "^5.3.0",
     "ipaddr.js": "^2.5.0",
     "linkedom": "^0.18.13",
     "mathjs": "^15.2.0",
+    "textglide": "^0.1.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@streamdown/math": "^1.1.0",
     "@vitejs/plugin-react": "^6.1.2",
     "concurrently": "^10.0.6",
     "dompurify": "^3.4.17",
     "electron": "^44.7.2",
     "electron-builder": "^26.17.0",
+    "idb": "^8.0.4",
     "jszip": "^3.10.2",
-    "katex": "^0.19.0",
+    "katex": "^0.19.1",
     "lucide-react": "^1.57.0",
-    "marked": "^18.1.1",
     "pdf-lib": "^1.17.1",
     "prettier": "^3.9.10",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-pdf": "^10.2.0",
+    "streamdown": "^2.8.4",
     "vite": "^8.3.4"
   },
   "build": {

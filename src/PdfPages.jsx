@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { renderHighlightSvg } from 'textglide';
+import { attachGlide } from './pdfGlide.js';
 import NoteIndicators from './NoteIndicators.jsx';
 import { Page } from 'react-pdf';
 import { highlightText } from './pdfTextHighlights.js';
@@ -7,8 +9,25 @@ import { usePageWindow } from './usePageWindow.js';
 import { renderScale } from './pageWindow.js';
 const EMPTY_ANNOTATIONS = [];
 
+const SavedHighlight = React.memo(function SavedHighlight({ item, width, height }) {
+  const { path, viewBox } = renderHighlightSvg(
+    item.rects.map(({ x, y, w, h }) => ({ x, y, width: w, height: h })),
+    { width, height },
+  );
+  return (
+    <svg
+      className={`pdf-highlight annotation-${item.color || 'yellow'}`}
+      viewBox={viewBox}
+      preserveAspectRatio="none"
+    >
+      <path d={path} />
+    </svg>
+  );
+});
+
 const PdfPage = memoAnnotationPage(function PdfPage({
   number,
+  glide,
   total,
   width,
   ratio,
@@ -36,6 +55,7 @@ const PdfPage = memoAnnotationPage(function PdfPage({
             setPageRatio(viewport.height / viewport.width);
           }}
           onRenderSuccess={clearSnapshot}
+          onGetTextSuccess={rememberText}
           onRenderTextLayerSuccess={onTextLayerRendered}
           onRenderAnnotationLayerSuccess={hideManagedPdfOverlays}
           loading={
@@ -55,6 +75,11 @@ const PdfPage = memoAnnotationPage(function PdfPage({
   };
 
   const element = useRef(null);
+  const content = useRef(null);
+  const rememberText = useCallback(({ items, styles }) => {
+    // PDF.js skips empty strings when appending spans.
+    content.current = { items: items.filter((item) => item.str), styles };
+  }, []);
   const loadedPage = useRef(null);
   const referenceTimer = useRef(null);
   const clearSnapshot = useCallback(
@@ -82,6 +107,15 @@ const PdfPage = memoAnnotationPage(function PdfPage({
     if (visible) hideManagedPdfOverlays();
   }, [hideManagedPdfOverlays, visible]);
   const lastTextMarkup = useRef(null);
+  const unregister = useRef(null);
+  useLayoutEffect(
+    () => () => {
+      unregister.current?.();
+      unregister.current = null;
+      content.current = null;
+    },
+    [glide, visible, width],
+  );
   const textReady = useCallback(
     (rendered = false) => {
       if (!element.current) return;
@@ -102,9 +136,23 @@ const PdfPage = memoAnnotationPage(function PdfPage({
         highlightText(element.current, query, legacy);
         lastTextMarkup.current = { query, legacy };
       }
+      if (glide && (rendered || !unregister.current || previous !== lastTextMarkup.current)) {
+        const pageElement = element.current.querySelector('.react-pdf__Page');
+        const textLayer = pageElement?.querySelector('.react-pdf__Page__textContent');
+        if (textLayer?.querySelector('span')) {
+          unregister.current?.();
+          unregister.current = glide.registerPage({
+            ...content.current,
+            page: number,
+            pageElement,
+            textLayer,
+            canvas: pageElement.querySelector('canvas'),
+          });
+        }
+      }
       onTextReady(number);
     },
-    [matching, searchQuery, focusQuote, annotations, number, onTextReady],
+    [glide, matching, searchQuery, focusQuote, annotations, number, onTextReady],
   );
   // React-PDF rebuilds its text layer when this render callback changes identity.
   const textReadyRef = useRef(textReady);
@@ -150,6 +198,10 @@ const PdfPage = memoAnnotationPage(function PdfPage({
         {visible && <NoteIndicators annotations={annotations} />}
         {visible && annotations.some(usesAnnotationRects) && (
           <div className="pdf-markup-layer" aria-hidden="true">
+            {annotations.filter(usesAnnotationRects).map((item) => (
+              <SavedHighlight key={item.id} item={item} width={width} height={width * pageRatio} />
+            ))}
+            {/* Keep per-line anchors for note placement and resizing. */}
             {annotations.filter(usesAnnotationRects).flatMap((item) =>
               item.rects.map((rect, index) => (
                 <span
@@ -224,6 +276,8 @@ function PdfPages({
   width,
   ratio,
   scrollRoot,
+  onSelect,
+  hasSelection,
   searchQuery,
   matchingPages,
   evidenceFocus,
@@ -232,6 +286,15 @@ function PdfPages({
   onReference,
   managedPdfIds,
 }) {
+  const [glide, setGlide] = useState(null);
+  useEffect(() => {
+    const { controller, dispose } = attachGlide(scrollRoot.current, onSelect);
+    setGlide(controller);
+    return dispose;
+  }, [scrollRoot, onSelect]);
+  useEffect(() => {
+    if (!hasSelection && glide?.getSelection() && !glide.getSelection().isDragging) glide.clear();
+  }, [hasSelection, glide]);
   const mounted = usePageWindow(scrollRoot, total, width, ratio);
   return (
     <>
@@ -245,6 +308,7 @@ function PdfPages({
         return (
           <PdfPage
             key={index + 1}
+            glide={glide}
             number={index + 1}
             total={total}
             width={width}

@@ -1,6 +1,6 @@
 import PromptSettings from './PromptSettings.jsx';
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Check, Settings2, X } from 'lucide-react';
+import { ArrowRight, Check, X } from 'lucide-react';
 import Appearance from './Appearance.jsx';
 import UpdateSettings from './UpdateSettings.jsx';
 
@@ -97,7 +97,7 @@ function InferencePreferences({
   return (
     <>
       <label htmlFor="provider-priority" className="model-label">
-        TRY FIRST
+        Preferred provider
       </label>
       <select
         id="provider-priority"
@@ -110,7 +110,7 @@ function InferencePreferences({
         <option value="openrouter">OpenRouter free → Groq</option>
       </select>
       <label htmlFor="preferred-groq-model" className="model-label">
-        GROQ MODEL
+        Groq model
       </label>
       <select
         id="preferred-groq-model"
@@ -124,8 +124,7 @@ function InferencePreferences({
         ))}
       </select>
       <p className="model-help">
-        Provider order and Groq model are saved automatically. A configured custom endpoint takes
-        priority.
+        These preferences save automatically. Custom endpoints take priority.
       </p>
     </>
   );
@@ -302,15 +301,11 @@ export default function ProviderSettings({
         aria-label="Settings"
       >
         <div className="modal-header">
-          <span className="modal-icon">
-            <Settings2 size={19} />
-          </span>
+          <h2>Settings</h2>
           <button onClick={onClose} aria-label="Close settings">
             <X size={19} />
           </button>
         </div>
-        <h2>Settings</h2>
-        <p>Reading preferences, AI providers, and app updates.</p>
         <SettingsTabs tab={tab} onChange={setTab} desktop />
         <SettingsPanel id="appearance" tab={tab}>
           <Appearance embedded />
@@ -319,22 +314,22 @@ export default function ProviderSettings({
           <PromptSettings {...promptPreferences} />
         </SettingsPanel>
         <SettingsPanel id="providers" tab={tab}>
-          {field('OPENROUTER_API_KEY', 'OPENROUTER KEY · FREE MODELS', 'sk-or-v1-…', true)}
-          {field('GROQ_API_KEY', 'GROQ KEY', 'gsk_…', true)}
-          {field('SEARXNG_URL', 'SEARXNG URL · OPTIONAL WEB SEARCH', 'http://localhost:8080')}
+          {field('OPENROUTER_API_KEY', 'OpenRouter key · free models', 'sk-or-v1-…', true)}
+          {field('GROQ_API_KEY', 'Groq key', 'gsk_…', true)}
+          {field('SEARXNG_URL', 'SearXNG URL · optional web search', 'http://localhost:8080')}
           {field(
             'EXA_API_KEY',
-            'EXA KEY · OPTIONAL WEB SEARCH',
+            'Exa key · optional web search',
             'Used when no SearXNG URL is set',
             true,
           )}
           <details className="custom-provider-fields">
             <summary>Other OpenAI-compatible API or local model</summary>
-            {field('LLM_BASE_URL', 'BASE URL', 'https://api.example.com/v1')}
-            {field('LLM_MODEL', 'MODEL', 'model-name')}
-            {field('LLM_API_KEY', 'API KEY', 'Optional for a local model', true)}
-            {field('LLM_VISION_MODEL', 'VISION MODEL · OPTIONAL', 'vision-model-name')}
-            {field('LLM_PROVIDER_NAME', 'PROVIDER NAME · OPTIONAL', 'Custom API')}
+            {field('LLM_BASE_URL', 'Base URL', 'https://api.example.com/v1')}
+            {field('LLM_MODEL', 'Model', 'model-name')}
+            {field('LLM_API_KEY', 'API key', 'Optional for a local model', true)}
+            {field('LLM_VISION_MODEL', 'Vision model · optional', 'vision-model-name')}
+            {field('LLM_PROVIDER_NAME', 'Provider name · optional', 'Custom API')}
           </details>
           <div className="key-status">{renderKeyStorageStatus()}</div>
           {freeOnlyMode && (
@@ -347,7 +342,7 @@ export default function ProviderSettings({
           )}
           <InferencePreferences {...inferencePreferences} />
           <label htmlFor="desktop-answer-model" className="model-label">
-            ANSWER MODEL
+            Answer model
           </label>
           <select
             id="desktop-answer-model"
@@ -405,9 +400,9 @@ export function BrowserProviderSettings({
 
   const getFreeOnlyMode = () => {
     if (freeOnlyMode) {
-      return 'GROQ FALLBACK KEY (OPTIONAL)';
+      return 'Groq fallback key (optional)';
     }
-    return 'GROQ API KEY';
+    return 'Groq API key';
   };
 
   const renderFreeUsage2 = () => {
@@ -431,7 +426,7 @@ export function BrowserProviderSettings({
     if (freeOnlyMode) {
       return 'OpenRouter is configured on your local server. Choose provider priority below. OpenRouter requests are restricted to free models; Groq is available when its key is configured.';
     }
-    return 'Use your Groq API key to power the research paths. The key stays in this browser session and is sent to your local server for inference.';
+    return 'Your Groq key stays in this browser session and is sent to your local server for AI requests.';
   }
 
   function renderKeyStatus() {
@@ -445,21 +440,21 @@ export function BrowserProviderSettings({
     if (freeOnlyMode) {
       return (
         <>
-          <Check size={15} /> OpenRouter free models available · provider priority is configurable.
+          <Check size={15} /> OpenRouter free models available.
         </>
       );
     }
     if (serverKey && !apiKey) {
       return (
         <>
-          <Check size={15} /> Server key is configured. You’re ready to ask.
+          <Check size={15} /> Server key configured.
         </>
       );
     }
     if (apiKey) {
       return (
         <>
-          <Check size={15} /> Session key ready. You’re ready to ask.
+          <Check size={15} /> Session key configured.
         </>
       );
     }
@@ -471,7 +466,7 @@ export function BrowserProviderSettings({
       return 'Change the model in your server .env file. Set LLM_VISION_MODEL separately in the server environment to enable image questions.';
     }
     if (freeOnlyMode) {
-      return 'OpenRouter uses verified free models with a zero-price cap. Choose provider order and your preferred Groq model above. The answer shows which provider responded.';
+      return 'OpenRouter requests have a zero-price cap.';
     }
     return 'Preferred model for answers and math. Switches to another available Groq model on rate limits.';
   }
@@ -481,14 +476,11 @@ export function BrowserProviderSettings({
     <div className="modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div className="settings-modal" role="dialog" aria-modal="true" aria-label="Settings">
         <div className="modal-header">
-          <span className="modal-icon">
-            <Settings2 size={19} />
-          </span>
+          <h2>Settings</h2>
           <button onClick={onClose} aria-label="Close settings">
             <X size={19} />
           </button>
         </div>
-        <h2>Settings</h2>
         <SettingsTabs tab={tab} onChange={setTab} />
         <SettingsPanel id="appearance" tab={tab}>
           <Appearance embedded />
@@ -520,7 +512,7 @@ export function BrowserProviderSettings({
           )}
           <InferencePreferences {...inferencePreferences} />
           <label htmlFor="answer-model" className="model-label">
-            ANSWER MODEL
+            Answer model
           </label>
           <select
             id="answer-model"
@@ -533,9 +525,7 @@ export function BrowserProviderSettings({
               </option>
             ))}
           </select>
-          <p className="model-help">
-            {getModelHelp()} The actual provider and model are shown on each answer.
-          </p>
+          <p className="model-help">{getModelHelp()}</p>
           <div className="modal-actions">
             <button
               className="text-action"

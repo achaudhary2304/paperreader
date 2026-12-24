@@ -101,7 +101,7 @@ export default function ProjectNotesPanel({
             aria-label={`${project.name} project notes`}
             value={project.notes || ''}
             onChange={(event) => onChange(event.target.value)}
-            placeholder={`Your own notes for ${project.name}…`}
+            placeholder={`Notes for ${project.name}…`}
           />
           {(project.entries || []).length > 0 && (
             <div className="project-saved-answers">
@@ -110,7 +110,7 @@ export default function ProjectNotesPanel({
                 onClick={() => onToggleAnswers()}
                 aria-expanded={answersOpen}
               >
-                <ChevronDown size={13} className={getAnswersOpenClassName()} /> SAVED ANSWERS ·{' '}
+                <ChevronDown size={13} className={getAnswersOpenClassName()} /> Saved answers ·{' '}
                 {project.entries.length}
               </button>
               {answersOpen &&

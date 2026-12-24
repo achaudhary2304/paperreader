@@ -61,7 +61,7 @@ app
    ]));
    localStorage.setItem('paperlens:reading',JSON.stringify({article1:{threadId:'t'}}));
    localStorage.setItem('paperlens:threads',JSON.stringify([{id:'t',mode:'explain',docId:doc.id,page:1,title:'CUDA',messages:[
-     {id:'answer',role:'assistant',content:'Sample answer',agents:['Test agent'],timings:{server:{test:1}},sources:[{title:'Source',kind:'Web',url:'https://example.org'}]}
+     {id:'answer',role:'assistant',content:'Sample answer $x^2$ [Paper p. 1] $$x=2$$',evidence:[{label:'Paper',page:1,docId:'article1',quote:'CUDA streams'}],agents:['Test agent'],timings:{server:{test:1}},sources:[{title:'Source',kind:'Web',url:'https://example.org'}]}
    ]}]));
    const article={version:1,title:doc.name,sourceUrl:doc.sourceUrl,sections:[{page:1,text:'CUDA streams and events',html:'<p>CUDA streams and events</p>'},{page:2,text:'Another section',html:'<p>Another section</p>'}]};
    const req=indexedDB.open('paperlens-files',3);
@@ -97,6 +97,15 @@ app
     assert.equal(data.sections[1].html, '<p>Another section</p>');
     console.log('Passed: copy and both download buttons, scope and full article.');
     assert.equal(await run("document.querySelector('.answer-details').open"), false);
+    assert.equal(await run("document.querySelectorAll('.answer-content .katex').length"), 2);
+    assert.equal(
+      await run("document.querySelectorAll('.answer-content .katex-display').length"),
+      1,
+    );
+    assert.equal(
+      await run("document.querySelector('.answer-content [data-paper-page]').title"),
+      'CUDA streams',
+    );
     const chatSizes = () =>
       run(`['.mode-badge', '.answer-byline strong', '.mode-select', '.answer-content']
         .map(selector => parseFloat(getComputedStyle(document.querySelector(selector)).fontSize))`);
@@ -290,6 +299,22 @@ app
     console.log('Passed: multiline PDF and Reader selections stay clear of expanded note editor.');
     await run(`document.querySelector('[aria-label="Close annotation"]').click()`);
     await wait(300);
+    const sentence = await run(`(()=>{
+      const el=Array.from(document.querySelectorAll('.react-pdf__Page__textContent span')).find(el=>el.textContent.startsWith('Suppose we observe'));
+      el.scrollIntoView({block:'center'});
+      const range=document.createRange();range.setStart(el.firstChild,2);range.setEnd(el.firstChild,9);
+      return range.getBoundingClientRect().toJSON();
+    })()`);
+    await wait(250);
+    const mid = sentence.top + sentence.height / 2;
+    await drag(sentence.left, mid, sentence.right, mid);
+    assert.equal(await run('getSelection().toString()'), 'Suppose we');
+    assert.ok(await run("document.querySelector('.textglide-fill') !== null"));
+    await run("document.querySelector('.selection-actions button').click()");
+    await wait(150);
+    assert.match(await run("document.querySelector('.draft-selection').textContent"), /Suppose we/);
+    await wc.loadURL(origin);
+    await wait(700);
     const frame = await box('.pdf-page-frame');
     assert.ok(await run("!!document.querySelector('.note-indicator')"));
     await run('document.querySelector(\'button[title^="Draw a box"]\').click()');
@@ -350,12 +375,18 @@ app
     win.hide();
     const line = await run(`(()=>{
       const el=Array.from(document.querySelectorAll('.react-pdf__Page__textContent span')).find(el=>el.textContent.startsWith('Suppose we observe'));
+      el.scrollIntoView({block:"center"});
       const range=document.createRange(); range.setStart(el.firstChild,0);range.setEnd(el.firstChild,10);
       const r=range.getBoundingClientRect();
-      getSelection().removeAllRanges();getSelection().addRange(range);
-      el.dispatchEvent(new MouseEvent('mouseup',{bubbles:true}));
       return r.toJSON();
     })()`);
+    await wait(200);
+    await drag(
+      line.left + 3,
+      line.top + line.height / 2,
+      line.right - 3,
+      line.top + line.height / 2,
+    );
     await wait(100);
     await run('document.querySelector(\'[title="Highlight (H)"]\').click()');
     await wait(130);
@@ -363,6 +394,7 @@ app
       run("JSON.parse(localStorage.getItem('paperlens:annotations')).find(a=>a.id!=='multi')");
     const initial = await saved();
     assert.equal(initial.text, 'Suppose we');
+    assert.ok(await run("document.querySelector('.pdf-highlight path')?.getAttribute('d')"));
     await drag(line.x + 12, line.y + 5, line.x + 12, line.y + 5);
     const handle = await box('[aria-label="Resize highlight end"]');
     await drag(handle.x + 7, handle.y + 7, line.right + 40, line.y + line.height / 2);

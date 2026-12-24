@@ -67,10 +67,8 @@ import {
   X,
   ZoomIn,
   ZoomOut,
-  Layers3,
   FolderPlus,
   Globe,
-  FolderKanban,
   StickyNote,
   GripVertical,
   ImagePlus,
@@ -174,6 +172,57 @@ function downloadBlob(blob, filename) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 
+function ShortcutGroups() {
+  const mac = /Mac/.test(navigator.platform);
+  const mod = mac ? '⌘' : 'Ctrl';
+  const groups = {
+    Annotations: [
+      ['Ask AI about a highlight or note', 'Right-click'],
+      ['Edit a highlight or note', 'Double-click'],
+      ['Highlight selected text', 'H'],
+      ['Annotate selected text', 'N'],
+      ['Select without word snapping', mac ? 'Option + drag' : 'Alt + drag'],
+      ['Undo annotation', mod + ' + Z'],
+      ['Redo annotation', mod + ' + Shift + Z'],
+      ['Save note', 'Enter'],
+      ['New line in note', 'Shift + Enter'],
+    ],
+    Reading: [
+      ['Search this paper', mod + ' + F', mod + ' + K', '/'],
+      ['Next / previous page', 'J', 'K'],
+      ['Switch paper tabs', mod + ' + 1–9'],
+      ['Zoom in / out', mod + ' + plus', mod + ' + minus'],
+      ['Reset zoom', mod + ' + 0'],
+      ['Toggle Zen mode', 'Z'],
+      ['Toggle library / AI chat', '[', ']'],
+      ['New question without a selection', 'N'],
+      ['Close a dialog or exit Zen mode', 'Esc'],
+      ['Show shortcuts', '?'],
+    ],
+  };
+  return (
+    <div className="shortcut-groups">
+      {Object.entries(groups).map(([name, rows]) => (
+        <section key={name}>
+          <h3>{name}</h3>
+          <dl>
+            {rows.map(([action, ...keys]) => (
+              <div key={action}>
+                <dt>{action}</dt>
+                <dd>
+                  {keys.map((key) => (
+                    <kbd key={key}>{key}</kbd>
+                  ))}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 export default function App() {
   const getZenModeClassName = () => {
     if (zenMode) {
@@ -244,12 +293,7 @@ export default function App() {
         </div>
       );
     }
-    return (
-      <div className="empty-doubts">
-        <p>No questions yet.</p>
-        <span>Select a passage or ask in AI chat.</span>
-      </div>
-    );
+    return null;
   };
 
   const renderDocAnnotations = () => {
@@ -314,7 +358,7 @@ export default function App() {
         </div>
       );
     }
-    return <p className="annotation-empty">Select text to highlight or add a note.</p>;
+    return null;
   };
 
   const getBackupBusy = () => {
@@ -410,9 +454,9 @@ export default function App() {
 
   const getHoveredAnnotationItemEmbedded = () => {
     if (hoveredAnnotation.item.embedded) {
-      return `PDF ${hoveredAnnotation.item.kind.toUpperCase()}`;
+      return `PDF ${hoveredAnnotation.item.kind.toLowerCase()}`;
     }
-    return 'YOUR ANNOTATION';
+    return 'Annotation';
   };
 
   const getSidebarOpenClassName = () => {
@@ -449,42 +493,7 @@ export default function App() {
     return activeProject?.name;
   };
 
-  const getImportKindArticle = () => {
-    if (importKind === 'article') {
-      return 'Save a public blog, tutorial, documentation page, or webpage as a readable article. Select passages to ask questions or add annotations.';
-    }
-    return 'Paste an arXiv link or paper ID, or upload a PDF.';
-  };
-
-  const getImportKindArticle2 = () => {
-    if (importKind === 'article') {
-      return 'ARTICLE URL';
-    }
-    return 'ARXIV LINK OR PAPER ID';
-  };
-
-  const getImportKindArticlePlaceholder = () => {
-    if (importKind === 'article') {
-      return 'https://example.com/research-post';
-    }
-    return 'https://arxiv.org/abs/2502.09992';
-  };
-
-  const getImportKindArticle3 = () => {
-    if (importKind === 'article') {
-      return 'For login-only or JavaScript pages, save the loaded page as HTML in your browser, then import it below.';
-    }
-    return 'Abstract, PDF and HTML links work, including specific versions.';
-  };
-
   const renderImportBusy = () => {
-    const getImportKindArticle4 = () => {
-      if (importKind === 'article') {
-        return 'Save article';
-      }
-      return 'Import from arXiv';
-    };
-
     if (importBusy) {
       return (
         <>
@@ -492,11 +501,7 @@ export default function App() {
         </>
       );
     }
-    return (
-      <>
-        <Plus size={16} /> {getImportKindArticle4()}
-      </>
-    );
+    return isWebImport ? 'Save article' : 'Import from arXiv';
   };
 
   const renderDesktopApp = () => {
@@ -586,7 +591,7 @@ export default function App() {
     };
 
     if (activeThread) {
-      return 'Ask a follow-up about this doubt…';
+      return 'Ask a follow-up…';
     }
     if (draftSelection) {
       return 'Write your question about the selected text…';
@@ -675,6 +680,8 @@ export default function App() {
   });
   const webpageInput = useRef(null);
   const [importKind, setImportKind] = useState('paper');
+  const isWebImport = importKind === 'article';
+  const articleCount = useMemo(() => docs.filter((doc) => doc.kind === 'article').length, [docs]);
   const [libraryKind, setLibraryKind] = useState('all');
   const [libraryStatus, setLibraryStatus] = useState('all');
   const [librarySort, setLibrarySort] = useState('recent');
@@ -1297,139 +1304,113 @@ export default function App() {
     }
   }, [latestQuestionId, threadId]);
 
-  useEffect(() => {
-    const onKey = (event) => {
-      if (
-        event.key === 'Escape' &&
-        !document.querySelector('[aria-modal="true"],.modal-backdrop')
-      ) {
-        if (citationPreview) {
-          setCitationPreview(null);
-          return;
-        }
-        if (pdfReference) {
-          setPdfReference(null);
-          return;
-        }
-      }
-      if (event.target.closest?.('.floating-preview')) {
+  const onKey = React.useEffectEvent((event) => {
+    if (event.key === 'Escape' && !document.querySelector('[aria-modal="true"],.modal-backdrop')) {
+      if (citationPreview) {
+        setCitationPreview(null);
         return;
       }
-      const modifier = event.metaKey || event.ctrlKey;
-      if (
-        modifier &&
-        !event.altKey &&
-        !document.querySelector('[aria-modal="true"],.modal-backdrop')
-      ) {
-        const key = event.key.toLowerCase();
-        if (
-          showingDocument &&
-          (key === 'z' || key === 'y') &&
-          !event.target.isContentEditable &&
-          !event.target.closest?.('input,textarea,select,[role="textbox"]')
-        ) {
-          event.preventDefault();
-          handleHistory(key === 'y' || event.shiftKey ? 'redo' : 'undo');
-          return;
-        }
-        let tabIndex;
-        if (/^[1-9]$/.test(event.key)) {
-          tabIndex = Number(event.key) - 1;
-        } else {
-          tabIndex = -1;
-        }
-        if (
-          tabIndex >= 0 &&
-          openTabs[tabIndex] &&
-          !event.target.closest?.('input,textarea,select,[contenteditable="true"]')
-        ) {
-          event.preventDefault();
-          openPaper(openTabs[tabIndex]);
-          return;
-        }
-        const direction = zoomShortcut(event);
-        if (direction !== null) {
-          event.preventDefault();
-          changeZoom(direction);
-          return;
-        }
-      }
-      if ((event.metaKey || event.ctrlKey) && ['f', 'k'].includes(event.key.toLowerCase())) {
-        event.preventDefault();
-        if (browsingLibrary) {
-          document.querySelector('.library-workspace input')?.focus();
-          return;
-        }
-        if (!showingDocument) {
-          return;
-        }
-        setPaperSearchOpen(true);
-        setTimeout(() => document.querySelector('.paper-find input')?.focus(), 0);
-      }
-      if (event.key === 'Escape') {
-        setRegionMode(false);
-        setRegionDrag(null);
-        regionStart.current = null;
-        setAnswerSelection(null);
-        setZenMode(false);
-        setSelection(null);
-        setMenuOpen(false);
-        setSettingsOpen(false);
-        setShortcutsOpen(false);
-        setAnnotationDraft(null);
-        setPaperSearchOpen(false);
-        if (!importBusy) {
-          setAddPaperOpen(false);
-        }
-      }
-      if (
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        event.target.closest?.('input,textarea,select,[contenteditable="true"]') ||
-        document.querySelector('.modal-backdrop,[role="dialog"]')
-      ) {
+      if (pdfReference) {
+        setPdfReference(null);
         return;
       }
-      if (!showingDocument) {
-        return;
-      }
-      const actions = {
-        j: () => goToPage(page + 1),
-        k: () => goToPage(page - 1),
-        '/': () => {
-          setPaperSearchOpen(true);
-          setTimeout(() => document.querySelector('.paper-find input')?.focus(), 0);
-        },
-        n: () => (selection ? handleSelectionShortcut('Comment') : startBlank('explain')),
-        h: () => handleSelectionShortcut('Highlight'),
-        '[': () => setLeftOpen((open) => !open),
-        ']': () => setSidebarOpen((open) => !open),
-        z: () => setZenMode((active) => !active),
-        '?': () => setShortcutsOpen(true),
-      };
-      const shortcut = event.key.toLowerCase();
-      if (Object.hasOwn(actions, shortcut)) {
-        event.preventDefault();
-        if (!event.repeat || !['n', 'h'].includes(shortcut)) actions[shortcut]();
-      }
+    }
+    if (event.target.closest?.('.floating-preview')) {
+      return;
+    }
+    const modifier = event.metaKey || event.ctrlKey;
+    const focusSearch = () => {
+      setPaperSearchOpen(true);
+      setTimeout(() => document.querySelector('.paper-find input')?.focus(), 0);
     };
+    if (
+      modifier &&
+      !event.altKey &&
+      !document.querySelector('[aria-modal="true"],.modal-backdrop')
+    ) {
+      const key = event.key.toLowerCase();
+      if (
+        showingDocument &&
+        (key === 'z' || key === 'y') &&
+        !event.target.isContentEditable &&
+        !event.target.closest?.('input,textarea,select,[role="textbox"]')
+      ) {
+        event.preventDefault();
+        replayAnnotation(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+        return;
+      }
+      const tabIndex = /^[1-9]$/.test(event.key) ? Number(event.key) - 1 : -1;
+      if (
+        tabIndex >= 0 &&
+        openTabs[tabIndex] &&
+        !event.target.closest?.('input,textarea,select,[contenteditable="true"]')
+      ) {
+        event.preventDefault();
+        openPaper(openTabs[tabIndex]);
+        return;
+      }
+      const direction = zoomShortcut(event);
+      if (direction !== null) {
+        event.preventDefault();
+        changeZoom(direction);
+        return;
+      }
+    }
+    if (modifier && ['f', 'k'].includes(event.key.toLowerCase())) {
+      event.preventDefault();
+      if (browsingLibrary) document.querySelector('.library-workspace input')?.focus();
+      else if (showingDocument) focusSearch();
+      return;
+    }
+    if (event.key === 'Escape') {
+      setRegionMode(false);
+      setRegionDrag(null);
+      regionStart.current = null;
+      setAnswerSelection(null);
+      setZenMode(false);
+      setSelection(null);
+      setMenuOpen(false);
+      setSettingsOpen(false);
+      setShortcutsOpen(false);
+      setAnnotationDraft(null);
+      setPaperSearchOpen(false);
+      if (!importBusy) {
+        setAddPaperOpen(false);
+      }
+    }
+    if (
+      event.metaKey ||
+      event.ctrlKey ||
+      event.altKey ||
+      event.target.closest?.('input,textarea,select,[contenteditable="true"]') ||
+      document.querySelector('.modal-backdrop,[role="dialog"]')
+    ) {
+      return;
+    }
+    if (!showingDocument) {
+      return;
+    }
+    const actions = {
+      j: () => goToPage(page + 1),
+      k: () => goToPage(page - 1),
+      '/': focusSearch,
+      n: () => (selection ? startAnnotation('Comment') : startBlank('explain')),
+      h: () => startAnnotation('Highlight'),
+      '[': () => setLeftOpen((open) => !open),
+      ']': () => setSidebarOpen((open) => !open),
+      z: () => setZenMode((active) => !active),
+      '?': () => setShortcutsOpen(true),
+    };
+    const shortcut = event.key.toLowerCase();
+    if (Object.hasOwn(actions, shortcut)) {
+      event.preventDefault();
+      if (!event.repeat || !['n', 'h'].includes(shortcut)) actions[shortcut]();
+    }
+  });
+  useEffect(() => {
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [
-    changeZoom,
-    importBusy,
-    page,
-    pages,
-    pdf,
-    selection,
-    docId,
-    openTabs,
-    browsingLibrary,
-    showingDocument,
-    citationPreview,
-    pdfReference,
-  ]);
+  }, []);
   useEffect(() => {
     return window.paperlensDesktop?.onReaderZoom?.((direction) => {
       if (
@@ -2143,6 +2124,12 @@ export default function App() {
     };
   }, [selection, showingDocument]);
 
+  const selectPdfText = useCallback((passage) => {
+    clearTimeout(annotationHoverTimer.current);
+    setHoveredAnnotation(null);
+    setAnswerSelection(null);
+    setSelection(passage);
+  }, []);
   const captureSelection = useCallback(
     (event) => {
       if (regionMode) {
@@ -2159,6 +2146,7 @@ export default function App() {
         setSelection(null);
         return;
       }
+      if (readerRef.current.hasAttribute('data-textglide-owning')) return;
       if (event.type === 'mouseup' && !event.altKey) snapSelection(selected);
       const text = selected.toString().replace(/\s+/g, ' ').trim();
       if (!text) {
@@ -2673,9 +2661,7 @@ export default function App() {
           const blob =
             imageAttachments.find((item) => item.id === imageId)?.blob || (await getImage(imageId));
           if (!blob) {
-            throw new Error(
-              'The image from this doubt is no longer available. Please attach it again.',
-            );
+            throw new Error('Image unavailable. Attach it again.');
           }
           return imageDataUrl(blob);
         }),
@@ -3032,9 +3018,6 @@ export default function App() {
     if (change) applyAnnotation(change, action === 'undo' ? change.before : change.after);
   }
 
-  const handleHistory = React.useEffectEvent(replayAnnotation);
-
-  const handleSelectionShortcut = React.useEffectEvent((kind) => startAnnotation(kind));
   function editMark(item, ai = false) {
     closeMark();
     clearTimeout(annotationHoverTimer.current);
@@ -3360,7 +3343,7 @@ export default function App() {
         const blob = await getImage(id);
         if (!blob) {
           throw new Error(
-            'An image attached to a doubt is missing. Please remove that doubt or restore the image before exporting.',
+            'An image is missing. Restore it or remove the question before exporting.',
           );
         }
         images.push({ id, blob });
@@ -3389,7 +3372,7 @@ export default function App() {
         const project = projectBundle.projects[0];
         if (
           !window.confirm(
-            `Import project “${project.name}” with ${projectBundle.docs.length} papers and ${projectBundle.annotations.length} annotations? Chats and doubts are not included.`,
+            `Import project “${project.name}” with ${projectBundle.docs.length} papers and ${projectBundle.annotations.length} annotations? Chat history is excluded.`,
           )
         ) {
           return;
@@ -3439,7 +3422,7 @@ export default function App() {
       const backup = await readLibraryBackup(file);
       if (
         !window.confirm(
-          `Restore this backup? It contains ${backup.counts.papers} papers, ${backup.counts.projects} projects, ${backup.counts.annotations} annotations, and ${backup.counts.doubts} doubts. Your current PaperReader library in this browser will be replaced.`,
+          `Restore this backup? It contains ${backup.counts.papers} papers, ${backup.counts.projects} projects, ${backup.counts.annotations} annotations, and ${backup.counts.doubts} questions. Your current PaperReader library in this browser will be replaced.`,
         )
       ) {
         return;
@@ -3782,6 +3765,9 @@ export default function App() {
         >
           {pdf && (
             <PdfPages
+              key={docId}
+              onSelect={selectPdfText}
+              hasSelection={!!selection}
               total={pages}
               width={pageWidth * zoom}
               ratio={pageRatio}
@@ -3847,9 +3833,6 @@ export default function App() {
               onClick={() => goToPage(activeThread.page)}
               title="Jump to source page"
             >
-              <span>
-                SELECTED PASSAGE · {locationLabel.toUpperCase()} {activeThread.page}
-              </span>
               <p>“{activeThread.selection}”</p>
               <span className="jump">Jump to source</span>
             </button>
@@ -3909,6 +3892,7 @@ export default function App() {
             })}
             {activeThread.busy && activeThread.partial && (
               <RichText
+                streaming
                 className="answer-content streaming-answer"
                 aria-live="polite"
                 text={activeThread.partial}
@@ -3919,7 +3903,6 @@ export default function App() {
               <div className="thinking">
                 <div>
                   <strong>{activeThread.stage || 'Preparing answer'}</strong>
-                  <span>You can stop this request at any time.</span>
                 </div>
                 <button
                   className="stop-answer"
@@ -3956,7 +3939,7 @@ export default function App() {
               </button>
             </div>
             <span className="draft-eyebrow">
-              YOUR SELECTION · {locationLabel.toUpperCase()} {draftSelection.page}
+              {locationLabel} {draftSelection.page}
             </span>
             <blockquote>“{draftSelection.text}”</blockquote>
             {draftSelection.native && (
@@ -3967,11 +3950,6 @@ export default function App() {
                 <button onClick={() => startAnnotation('Comment', draftSelection)}>Annotate</button>
               </div>
             )}
-            <h3>Ask your own question</h3>
-            <p>
-              Edit the suggested question below or write exactly what you want to know. Sending it
-              creates a separate doubt.
-            </p>
           </div>
         )}
       </div>
@@ -4072,34 +4050,18 @@ export default function App() {
                 </summary>
                 <div className="library-kind-filters" role="group" aria-label="Document type">
                   {[
-                    ['all', 'All'],
-                    ['paper', 'Papers'],
-                    ['article', 'Articles'],
-                  ].map(([kind, label]) => {
-                    const getKindAll = () => {
-                      if (kind === 'all') {
-                        return docs.length;
-                      }
-                      return docs.filter((doc) => {
-                        const getDocKindArticle = () => {
-                          if (doc.kind === 'article') {
-                            return 'article';
-                          }
-                          return 'paper';
-                        };
-                        return getDocKindArticle() === kind;
-                      }).length;
-                    };
-                    return (
-                      <button
-                        key={kind}
-                        aria-pressed={libraryKind === kind}
-                        onClick={() => setLibraryKind(kind)}
-                      >
-                        {label} <small>{getKindAll()}</small>
-                      </button>
-                    );
-                  })}
+                    ['all', 'All', docs.length],
+                    ['paper', 'Papers', docs.length - articleCount],
+                    ['article', 'Articles', articleCount],
+                  ].map(([kind, label, count]) => (
+                    <button
+                      key={kind}
+                      aria-pressed={libraryKind === kind}
+                      onClick={() => setLibraryKind(kind)}
+                    >
+                      {label} <small>{count}</small>
+                    </button>
+                  ))}
                 </div>
                 <div className="library-organize">
                   <select
@@ -4200,7 +4162,7 @@ export default function App() {
             >
               <ChevronDown size={14} /> Open questions <small>{docThreads.length}</small>
             </button>
-            <button onClick={() => startBlank('explain')} title="New doubt">
+            <button onClick={() => startBlank('explain')} title="New question">
               <Plus size={16} />
             </button>
           </div>
@@ -4252,7 +4214,7 @@ export default function App() {
           <button
             disabled={backupBusy}
             onClick={exportLibrary}
-            title="Export all papers, projects, doubts and annotations as a ZIP"
+            title="Export all papers, projects, questions and annotations as a ZIP"
           >
             <ArrowDownToLine size={14} /> {getBackupBusy()}
           </button>
@@ -4361,7 +4323,7 @@ export default function App() {
                     role="tab"
                     aria-selected={showingDocument && id === docId}
                     onClick={() => openPaper(id)}
-                    title={doc.name}
+                    title={[doc.name, doc.subtitle].filter(Boolean).join(' · ')}
                   >
                     {renderDocKindArticle()}
                     <span>{doc.name}</span>
@@ -4401,7 +4363,10 @@ export default function App() {
           {!readerControlsHidden && !browsingLibrary && (
             <div className={`reader-toolbar${getHasActiveDocClassName()}`}>
               <div className="reader-doc-icon">{renderDocumentIcon()}</div>
-              <div className="reader-title">
+              <div
+                className="reader-title"
+                title={[getHasActiveDoc2(), getHasActiveDoc3()].filter(Boolean).join(' · ')}
+              >
                 <strong>{getHasActiveDoc2()}</strong>
                 <span>{getHasActiveDoc3()}</span>
               </div>
@@ -4706,12 +4671,6 @@ export default function App() {
                 }}
               />
             )}
-            <div className="reading-tip" hidden={originalView || !hasActiveDoc}>
-              <Highlighter size={16} />
-              <span>
-                Select any text to open a doubt. Your place in the paper stays right here.
-              </span>
-            </div>
           </div>
           {showingHome && (
             <div className="reader-home">
@@ -4720,7 +4679,7 @@ export default function App() {
                   <BookOpenText size={29} />
                 </div>
                 <h2>Open a document</h2>
-                <p>Choose a document from your library or add a PDF or webpage.</p>
+                <p>Choose from your library or add a PDF or webpage.</p>
                 <div>
                   <button className="primary-action" onClick={() => setWorkspaceView('library')}>
                     <LibraryBig size={16} /> Open library
@@ -4783,10 +4742,15 @@ export default function App() {
             }}
           >
             <strong>
-              {getHoveredAnnotationItemEmbedded()} · PAGE {hoveredAnnotation.item.page}
+              {getHoveredAnnotationItemEmbedded()} · {locationLabel} {hoveredAnnotation.item.page}
             </strong>
             <p>{hoveredAnnotation.item.note || 'Highlight only'}</p>
-            <small>Click to edit · {hoveredAnnotation.item.tags?.join(', ') || 'No tags'}</small>
+            <small>
+              Click to edit
+              {hoveredAnnotation.item.tags?.length
+                ? ' · ' + hoveredAnnotation.item.tags.join(', ')
+                : ''}
+            </small>
           </div>
         )}
         {selection && showingDocument && (
@@ -4873,7 +4837,7 @@ export default function App() {
               </button>
               {activeThread && (
                 <button className="new-thread-link" onClick={() => startBlank(mode)}>
-                  New doubt
+                  New question
                 </button>
               )}
               {menuOpen && (
@@ -5108,42 +5072,12 @@ export default function App() {
             aria-label="Keyboard shortcuts"
           >
             <div className="modal-header">
-              <span className="modal-icon">
-                <Keyboard size={20} />
-              </span>
+              <h2>Keyboard shortcuts</h2>
               <button aria-label="Close shortcuts" onClick={() => setShortcutsOpen(false)}>
                 <X size={19} />
               </button>
             </div>
-            <h2>Keyboard shortcuts</h2>
-            <dl>
-              {[
-                ['Ctrl or ⌘ + 1–9', 'Switch to paper tab 1–9'],
-                ['Ctrl or ⌘ + F / K', 'Search this paper'],
-                ['Z / Esc', 'Enter / exit Zen mode'],
-                ['Ctrl or ⌘ + / −', 'Zoom PDF in / out'],
-                ['Ctrl or ⌘ + 0', 'Reset PDF zoom'],
-                ['J / K', 'Next / previous page'],
-                ['/', 'Search this paper'],
-                ['H', 'Highlight selected text'],
-                ['Double-click', 'Edit a highlight'],
-                ['Right-click', 'Ask AI about a highlight'],
-                ['Alt or Option + drag', 'Select precisely without snapping to words'],
-                ['Ctrl or ⌘ + Z', 'Undo annotation'],
-                ['Ctrl or ⌘ + Shift + Z', 'Redo annotation'],
-                ['N', 'Annotate selection or start a new doubt'],
-                ['[ / ]', 'Toggle library / AI chat'],
-                ['Esc', 'Close a panel or dialog'],
-                ['?', 'Show shortcuts'],
-              ].map(([key, action]) => (
-                <React.Fragment key={key}>
-                  <dt>
-                    <kbd>{key}</kbd>
-                  </dt>
-                  <dd>{action}</dd>
-                </React.Fragment>
-              ))}
-            </dl>
+            <ShortcutGroups />
           </div>
         </div>
       )}
@@ -5156,9 +5090,7 @@ export default function App() {
         >
           <form className="settings-modal project-modal" onSubmit={createProject}>
             <div className="modal-header">
-              <span className="modal-icon">
-                <FolderKanban size={20} />
-              </span>
+              <h2>New project</h2>
               <button
                 type="button"
                 aria-label="Close new project"
@@ -5167,9 +5099,7 @@ export default function App() {
                 <X size={19} />
               </button>
             </div>
-            <h2>New project</h2>
-            <p>Group papers together and keep durable notes for this research project.</p>
-            <label htmlFor="project-name">PROJECT NAME</label>
+            <label htmlFor="project-name">Project name</label>
             <input
               id="project-name"
               autoFocus
@@ -5195,21 +5125,15 @@ export default function App() {
         >
           <div className="settings-modal project-manage-modal">
             <div className="modal-header">
-              <span className="modal-icon">
-                <Layers3 size={20} />
-              </span>
+              <h2>
+                Reading in{' '}
+                {projects.find((project) => project.id === manageProjectId)?.name || 'project'}
+              </h2>
               <button aria-label="Close project papers" onClick={() => setManageProjectId('')}>
                 <X size={19} />
               </button>
             </div>
-            <h2>
-              Reading in{' '}
-              {projects.find((project) => project.id === manageProjectId)?.name || 'project'}
-            </h2>
-            <p>
-              Choose which papers and articles belong to this project. Imported papers are added
-              automatically to the selected project.
-            </p>
+            <p>New imports go into the selected project.</p>
             <div className="project-check-list">
               {docs.map((doc) => (
                 <label key={doc.id}>
@@ -5244,11 +5168,15 @@ export default function App() {
             }
           }}
         >
-          <form className="settings-modal add-paper-modal" onSubmit={importPaper}>
+          <form
+            className="settings-modal add-paper-modal"
+            onSubmit={importPaper}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="add-reading-title"
+          >
             <div className="modal-header">
-              <span className="modal-icon">
-                <BookOpenText size={20} />
-              </span>
+              <h2 id="add-reading-title">Add reading</h2>
               <button
                 type="button"
                 aria-label="Close add paper"
@@ -5258,7 +5186,6 @@ export default function App() {
                 <X size={19} />
               </button>
             </div>
-            <h2>Add reading</h2>
             <div className="import-kind" role="group" aria-label="Import type">
               <button
                 type="button"
@@ -5283,8 +5210,9 @@ export default function App() {
                 Blog / webpage
               </button>
             </div>
-            <p>{getImportKindArticle()}</p>
-            <label htmlFor="arxiv-input">{getImportKindArticle2()}</label>
+            <label htmlFor="arxiv-input">
+              {isWebImport ? 'Webpage URL' : 'arXiv link or paper ID'}
+            </label>
             <input
               id="arxiv-input"
               autoFocus
@@ -5294,9 +5222,18 @@ export default function App() {
                 setArxivInput(event.target.value);
                 setImportError('');
               }}
-              placeholder={getImportKindArticlePlaceholder()}
+              aria-describedby="import-hint"
+              placeholder={
+                isWebImport
+                  ? 'https://example.com/research-post'
+                  : 'https://arxiv.org/abs/2502.09992'
+              }
             />
-            <div className="import-hint">{getImportKindArticle3()}</div>
+            <div className="import-hint" id="import-hint">
+              {isWebImport
+                ? 'If the page requires a login or JavaScript, save it as HTML in your browser and import it below.'
+                : 'Abstract, PDF and HTML links work, including specific versions.'}
+            </div>
             {importError && (
               <div className="import-error" role="alert">
                 {importError}
@@ -5319,25 +5256,22 @@ export default function App() {
               hidden
               onChange={importWebpageFile}
             />
-            <button
-              className="upload-pdf-button"
-              type="button"
-              disabled={importBusy}
-              onClick={() => webpageInput.current?.click()}
-            >
-              <Globe size={18} /> Import saved webpage (.html)
-            </button>
-            <button
-              className="upload-pdf-button"
-              type="button"
-              disabled={importBusy}
-              onClick={() => fileInput.current?.click()}
-            >
-              <UploadCloud size={18} /> Upload PDF
-            </button>
-            <small className="import-footer">
-              Your reading position, annotations, and doubts are saved separately for each document.
-            </small>
+            <div className="import-files">
+              <button
+                type="button"
+                disabled={importBusy}
+                onClick={() => fileInput.current?.click()}
+              >
+                Upload PDF
+              </button>
+              <button
+                type="button"
+                disabled={importBusy}
+                onClick={() => webpageInput.current?.click()}
+              >
+                Import saved HTML
+              </button>
+            </div>
           </form>
         </div>
       )}

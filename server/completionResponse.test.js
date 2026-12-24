@@ -29,3 +29,11 @@ test('streaming decoder handles split UTF-8, metadata, and provider errors', asy
     /capacity exceeded/,
   );
 });
+
+test('provider events accept comments, multiline data and CR-only line endings', async () => {
+  const body =
+    ': keepalive\r\rdata: {"choices":\rdata: [{"delta":{"content":"ok"}}]}\r\rdata: [DONE]\r\r';
+  const response = new Response(body, { headers: { 'Content-Type': 'text/event-stream' } });
+  const result = await completionResponse(response, {});
+  assert.equal(result.choices[0].message.content, 'ok');
+});

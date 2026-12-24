@@ -25,7 +25,7 @@ export default function Appearance({ embedded = false, hidden = false }) {
         <div role="tabpanel" id="appearance-fonts" aria-labelledby="font-tab">
           <div className="font-preview-sentence">
             <strong>{FONTS[choice.font]}</strong>
-            <p>A clearer way to read, think, and connect ideas.</p>
+            <p>Figure 2 shows how the error changes with sample size.</p>
             <span>0123456789 · Aa Bb Cc · α β θ</span>
           </div>
           <div className="font-choice-grid">
@@ -118,17 +118,14 @@ export default function Appearance({ embedded = false, hidden = false }) {
                   <i />
                   <i />
                 </aside>
-                <div>
-                  <span>Read deeper.</span>
-                  <em>A little more clarity.</em>
-                  <b>
-                    Ask AI <span>↗</span>
-                  </b>
+                <div aria-hidden="true">
+                  <span>Aa</span>
+                  <i />
+                  <i />
                 </div>
                 {theme.id === itemTheme.id && <Check size={15} className="appearance-check" />}
               </div>
               <strong>{itemTheme.name}</strong>
-              <small>{itemTheme.note.split(' · ').slice(0, 2).join(' · ')}</small>
             </button>
           );
         })}
@@ -146,7 +143,7 @@ export default function Appearance({ embedded = false, hidden = false }) {
     }
     return (
       <button onClick={() => setOpen(false)}>
-        Keep this look <Check size={14} />
+        Done <Check size={14} />
       </button>
     );
   };
@@ -236,7 +233,6 @@ export default function Appearance({ embedded = false, hidden = false }) {
             />{' '}
             Dark PDF pages in dark mode
           </label>
-          <p>Font and color choices are saved on this computer.</p>
           <div className="appearance-tabs" role="tablist" aria-label="Appearance options">
             <button
               role="tab"
@@ -258,9 +254,7 @@ export default function Appearance({ embedded = false, hidden = false }) {
             </button>
           </div>
           {renderTabFonts()}
-          <p className="appearance-footnote">
-            Saved on this computer. PDF darkening is display-only; exports keep the original colors.
-          </p>
+          <p className="appearance-footnote">Exported PDFs keep their original colors.</p>
           <footer>
             <button
               onClick={() =>

@@ -1,5 +1,28 @@
 # PaperReader changelog
 
+## v0.4.41
+
+Smoother PDF text selection, answers that format as they stream, and a cleaner interface.
+
+### Reading and selection
+
+- Improved PDF text selection. Dragging still snaps to whole words; hold Alt or Option to select by character.
+- Draw saved PDF highlights as one continuous shape.
+
+### AI answers
+
+- Format Markdown and math while an answer streams.
+- Show tables at full height. Wide tables scroll sideways.
+- Handle more streaming response formats from AI providers.
+
+### Library and interface
+
+- Replaced the folder dropdown beside each document with a **Move to project** menu. It supports the keyboard, adds search once you have six projects, and includes **Remove from library**.
+- Grouped the keyboard shortcuts panel into Annotations and Reading, with the correct modifier keys for your system.
+- Increased small text sizes, made spacing more consistent and shortened labels and help text throughout the app.
+- The note editor for original webpages now follows your chosen theme and font.
+- Renamed "doubts" to "questions".
+
 ## v0.4.40
 
 Pin a figure while reading the next page, annotate live websites, and ask questions about your own notes. This release also adds draft recovery, smoother PDF zoom and scrolling, and better search results for follow-up questions.

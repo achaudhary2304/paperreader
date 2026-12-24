@@ -1,8 +1,12 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import './interface.css';
+import './fonts.css';
+import { useAppearance } from './useAppearance.js';
 import AnnotationEditor from './AnnotationEditor.jsx';
 const api = window.noteEditor;
 function Editor({ initial, projects, projectId, showAI }) {
+  useAppearance();
   React.useLayoutEffect(() => {
     api.size(document.body.offsetHeight);
   }, []);

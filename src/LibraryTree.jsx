@@ -1,6 +1,127 @@
-import React, { useRef } from 'react';
+import React, { useLayoutEffect, useRef, useState } from 'react';
 import { filterLibrary } from './articleFormat.js';
-import { ChevronDown, FileText, Folder, FolderMinus, Globe, RefreshCw, X } from 'lucide-react';
+import {
+  ChevronDown,
+  FileText,
+  Folder,
+  FolderMinus,
+  Globe,
+  RefreshCw,
+  Ellipsis,
+  Check,
+} from 'lucide-react';
+
+function ProjectPicker({ trigger, doc, projects, onMove, onRemove, onClose }) {
+  const panel = useRef(null);
+  const [query, setQuery] = useState('');
+  const current = projects.find((project) => project.paperIds?.includes(doc.id))?.id || '';
+  const folders = [
+    { id: '', name: doc.sourceFolderId ? 'Original folder' : 'General' },
+    ...projects,
+  ];
+  const matches = folders.filter((folder) =>
+    folder.name.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+
+  useLayoutEffect(() => {
+    const menu = panel.current;
+    const button = trigger.current;
+    menu.showPopover({ source: button });
+    const rect = button.getBoundingClientRect();
+    const above = rect.top > window.innerHeight / 2;
+    const space = above ? rect.top : window.innerHeight - rect.bottom;
+    menu.style.maxHeight = space - 16 + 'px';
+    menu.style[above ? 'bottom' : 'top'] =
+      (above ? window.innerHeight - rect.top + 4 : rect.bottom + 4) + 'px';
+    menu.style.left = Math.max(8, rect.right - menu.offsetWidth) + 'px';
+    (menu.querySelector('input,.project-options button:not(:disabled)') || menu).focus({
+      preventScroll: true,
+    });
+    const close = () => menu.hidePopover();
+    const scroll = button.closest('.library-scroll');
+    scroll?.addEventListener('scroll', close);
+    window.addEventListener('resize', close);
+    return () => {
+      scroll?.removeEventListener('scroll', close);
+      window.removeEventListener('resize', close);
+    };
+  }, [trigger]);
+
+  return (
+    <div
+      ref={panel}
+      popover="auto"
+      tabIndex={-1}
+      className="project-picker"
+      role="dialog"
+      aria-label={`Move ${doc.name} to project`}
+      onToggle={(event) => {
+        if (event.newState === 'closed') onClose();
+      }}
+      onKeyDown={(event) => {
+        event.stopPropagation();
+        if (event.key === 'Escape') {
+          event.preventDefault();
+          panel.current.hidePopover();
+          trigger.current.focus();
+        }
+        if (event.key === 'Enter' && event.target.tagName === 'INPUT' && matches.length === 1) {
+          event.preventDefault();
+          panel.current.querySelector('.project-options button:not(:disabled)')?.click();
+        }
+        if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+        event.preventDefault();
+        const items = [
+          ...panel.current.querySelectorAll('input,.project-options button:not(:disabled)'),
+        ];
+        const index = items.indexOf(event.target);
+        items[
+          (index + (event.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length
+        ]?.focus();
+      }}
+    >
+      <strong>Move to project</strong>
+      {!projects.length && <p>Create a project with the + beside Library first.</p>}
+      {projects.length >= 6 && (
+        <input
+          type="search"
+          aria-label="Find a project"
+          placeholder="Find a project…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      <div className="project-options">
+        {matches.map(({ id, name }) => (
+          <button
+            key={id}
+            disabled={current === id}
+            aria-current={current === id}
+            onClick={() => {
+              panel.current.hidePopover();
+              onMove(doc.id, id);
+            }}
+          >
+            <span>{name}</span>
+            {current === id && <Check size={17} aria-label="Current project" />}
+          </button>
+        ))}
+        {!matches.length && <p>No matching projects</p>}
+      </div>
+      {onRemove && (
+        <button
+          className="project-remove"
+          onClick={() => {
+            panel.current.hidePopover();
+            onRemove();
+          }}
+        >
+          Remove from library
+        </button>
+      )}
+    </div>
+  );
+}
 
 function TreePaper({ doc, active, projects, onOpen, onMove, onRemove, onDragStart, onDragEnd }) {
   const getActiveClassName = () => {
@@ -23,7 +144,8 @@ function TreePaper({ doc, active, projects, onOpen, onMove, onRemove, onDragStar
   } else {
     kindIcon = <FileText size={14} />;
   }
-  const owner = projects.find((project) => project.paperIds?.includes(doc.id))?.id || '';
+  const trigger = useRef(null);
+  const [open, setOpen] = useState(false);
   return (
     <div
       className={`tree-file ${getActiveClassName()}`}
@@ -45,28 +167,26 @@ function TreePaper({ doc, active, projects, onOpen, onMove, onRemove, onDragStar
           </small>
         </span>
       </button>
-      <select
-        aria-label={`Move ${doc.name} to folder`}
-        title="Move to folder"
-        value={owner}
-        onChange={(event) => onMove(doc.id, event.target.value)}
+      <button
+        ref={trigger}
+        className="project-trigger"
+        aria-label={`Move ${doc.name} to project`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title="Move to project"
+        onClick={() => setOpen(!open)}
       >
-        <option value="">General</option>
-        {projects.map((project) => (
-          <option key={project.id} value={project.id}>
-            {project.name}
-          </option>
-        ))}
-      </select>
-      {doc.id !== 'sample' && !doc.sourceFolderId && onRemove && (
-        <button
-          className="tree-file-remove"
-          onClick={onRemove}
-          title="Remove from library"
-          aria-label={`Remove ${doc.name}`}
-        >
-          <X size={13} />
-        </button>
+        <Ellipsis size={19} />
+      </button>
+      {open && (
+        <ProjectPicker
+          trigger={trigger}
+          doc={doc}
+          projects={projects}
+          onMove={onMove}
+          onRemove={doc.id !== 'sample' && !doc.sourceFolderId ? onRemove : undefined}
+          onClose={() => setOpen(false)}
+        />
       )}
     </div>
   );
@@ -430,7 +550,7 @@ export default function LibraryTree({
       )}
       {treeDocs.length === 0 && (
         <p className="annotation-empty">
-          No matching reading. Change your filters or add a paper or article.
+          {documents.length ? 'No matching documents.' : 'Your library is empty.'}
         </p>
       )}
     </div>

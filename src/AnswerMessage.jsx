@@ -85,9 +85,9 @@ export default function AnswerMessage({
 
   const getMessageRetrieval = () => {
     if (message.retrieval) {
-      return `SEARCHED ${message.retrieval.indexedPages} PAGES · EVIDENCE`;
+      return `Pages searched · ${message.retrieval.indexedPages}`;
     }
-    return 'PAPER CONTEXT';
+    return 'Document sources';
   };
 
   function getSaveNoteLabel() {
